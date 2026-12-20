@@ -12,7 +12,7 @@ npm run build
 cargo run -p panel
 ```
 
-Open http://127.0.0.1:8080. `/` is the instance directory: Apps, Storage, and Network. The header is that path and the only menu.
+Open http://127.0.0.1:8080. The dwm bar is the only menu. `:` opens the command menu, `f` shows hints, and `j`/`k` move the selection.
 
 For UI work, run the panel and Vite together:
 
@@ -21,7 +21,7 @@ cargo run -p panel
 npm run dev
 ```
 
-The panel hosts the first suite apps: lessorg, Northline, trainer, and grid-synth. They are listed in `storage/apps.json`. App data lives in `storage/data`, or `LESSCLOUD_DATA`. Storage and network are read from this machine.
+The panel is the host for suite services. When the Docker socket is reachable, deploy creates a container, publishes the port, mounts the volume, and writes `compose.yaml` beside the service. When Docker is not available, the same services run as supervised processes. lessorg, Northline, trainer, and grid-synth start with the panel. `:deploy id image port` creates a service, `s`/`x`/`r` start, stop, and restart the selected service, and the service page shows logs and the compose file. App data lives under `storage/data/services`, or `LESSCLOUD_DATA`. Storage and network are read from this machine. Mount `/var/run/docker.sock` to use the Docker engine. A service container listens on every interface so the published port answers; a supervised process stays on loopback.
 
 ```
 npm test

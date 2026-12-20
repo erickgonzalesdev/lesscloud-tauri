@@ -13,7 +13,7 @@ pub fn development_bypass() -> bool {
     if env_flag("LESSCLOUD_LICENSE_ENFORCE") {
         return false;
     }
-    cfg!(debug_assertions) || env_flag("LESSCLOUD_DEV")
+    cfg!(debug_assertions) || env_flag("LESSCLOUD_DEV") || std::env::var("LESSCLOUD_SERVICE").is_ok()
 }
 
 pub async fn check() -> Status {

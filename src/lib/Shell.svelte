@@ -1,0 +1,350 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import {
+    currentAppCommand,
+    currentAppKeys,
+    followNav,
+    hintTargets,
+    jumpNav,
+    matchCommand,
+    moveNav,
+    typingTarget,
+    type Command,
+    type Mode,
+  } from "./keys";
+
+  let {
+    brand,
+    path,
+    tags,
+    status,
+    commands,
+    go,
+    run,
+    keys,
+    children,
+  }: {
+    brand: string;
+    path: string;
+    tags: { key: string; name: string; href: string }[];
+    status: string;
+    commands: Command[];
+    go: (href: string) => void;
+    run: (line: string) => string | void | Promise<string | void>;
+    keys?: (event: KeyboardEvent, mode: Mode) => boolean;
+    children: import("svelte").Snippet;
+  } = $props();
+
+  let mode = $state<Mode>("normal");
+  let line = $state("");
+  let message = $state("");
+  let help = $state(false);
+  let hints = $state<{ label: string; left: number; top: number }[]>([]);
+  let hintQuery = $state("");
+  let hintEls: { el: HTMLElement; label: string }[] = [];
+  let clock = $state("");
+  let pending = $state("");
+  let appMode = $state("");
+  let completion = $state(0);
+  let history: string[] = [];
+  let historyAt = $state(-1);
+
+  const matches = $derived(matchCommand(commands, line));
+
+  function setMode(next: Mode) {
+    mode = next;
+    document.body.dataset.vimMode = next;
+    if (next !== "hint") {
+      hints = [];
+      hintQuery = "";
+      hintEls = [];
+    }
+    if (next === "command") {
+      line = "";
+      completion = 0;
+      queueMicrotask(() => document.getElementById("vim-cmd")?.focus());
+    }
+  }
+
+  function flash(text: string) {
+    message = text;
+  }
+
+  function openHints() {
+    hintEls = hintTargets();
+    hints = hintEls.map((item) => {
+      const rect = item.el.getBoundingClientRect();
+      return { label: item.label, left: rect.left, top: rect.top };
+    });
+    hintQuery = "";
+    setMode("hint");
+  }
+
+  function typeHint(key: string) {
+    hintQuery += key;
+    const hit = hintEls.find((item) => item.label === hintQuery);
+    if (hit) {
+      hit.el.click();
+      hit.el.focus();
+      setMode("normal");
+      return;
+    }
+    if (!hintEls.some((item) => item.label.startsWith(hintQuery))) setMode("normal");
+  }
+
+  function execute(raw: string) {
+    const text = raw.trim().replace(/^:/, "");
+    if (!text) return;
+    history = [text, ...history.filter((item) => item !== text)].slice(0, 40);
+    historyAt = -1;
+    const app = currentAppCommand();
+    void Promise.resolve(app ? app(text) : undefined).then((handled) => {
+      if (handled !== undefined) {
+        if (handled) flash(handled);
+        return;
+      }
+      return Promise.resolve(run(text)).then((result) => {
+        if (result) flash(result);
+      });
+    });
+  }
+
+  function onKey(event: KeyboardEvent) {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (mode === "command") return;
+    if (help && (event.key === "Escape" || event.key === "?" || event.key === "q")) {
+      help = false;
+      event.preventDefault();
+      return;
+    }
+    if (mode === "hint") {
+      event.preventDefault();
+      if (event.key === "Escape") setMode("normal");
+      else if (event.key.length === 1) typeHint(event.key);
+      return;
+    }
+    const app = currentAppKeys();
+    if (app && app(event, mode)) return;
+    if (keys && keys(event, mode)) return;
+    if (typingTarget(event.target) && mode !== "normal") return;
+    if (typingTarget(event.target) && event.key !== "Escape") return;
+    if (event.key === "Escape") {
+      pending = "";
+      setMode("normal");
+      (document.activeElement as HTMLElement | null)?.blur();
+      return;
+    }
+    if (mode === "insert") return;
+    if (event.key === ":") {
+      event.preventDefault();
+      setMode("command");
+      return;
+    }
+    if (event.key === "f") {
+      event.preventDefault();
+      openHints();
+      return;
+    }
+    if (event.key === "?") {
+      event.preventDefault();
+      help = true;
+      return;
+    }
+    if (event.key === "i") {
+      const field = document.querySelector<HTMLElement>("input, textarea");
+      if (field) {
+        event.preventDefault();
+        setMode("insert");
+        field.focus();
+      }
+      return;
+    }
+    const tag = tags.find((item) => item.key === event.key);
+    if (tag) {
+      event.preventDefault();
+      go(tag.href);
+      return;
+    }
+    if (event.key === "j") {
+      event.preventDefault();
+      moveNav(1);
+      return;
+    }
+    if (event.key === "k") {
+      event.preventDefault();
+      moveNav(-1);
+      return;
+    }
+    if (event.key === "g") {
+      if (pending === "g") {
+        jumpNav("first");
+        pending = "";
+      } else pending = "g";
+      return;
+    }
+    if (event.key === "G") {
+      event.preventDefault();
+      jumpNav("last");
+      return;
+    }
+    if (event.key === "Enter" || event.key === "l") {
+      if (document.activeElement?.closest("[data-nav]")) {
+        event.preventDefault();
+        followNav();
+      }
+      return;
+    }
+    if (event.key === "h" || event.key === "u") {
+      const parts = path.split("/").filter(Boolean);
+      if (parts.length) {
+        event.preventDefault();
+        parts.pop();
+        go(parts.length ? `/${parts.join("/")}` : "/");
+      }
+      return;
+    }
+    if (event.key === "/") {
+      const filter = document.querySelector<HTMLInputElement>("[data-filter]");
+      if (filter) {
+        event.preventDefault();
+        setMode("insert");
+        filter.focus();
+      }
+    }
+    pending = "";
+  }
+
+  function onCmd(event: KeyboardEvent) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setMode("normal");
+      return;
+    }
+    if (event.key === "Tab") {
+      event.preventDefault();
+      if (!matches.length) return;
+      completion = (completion + (event.shiftKey ? -1 : 1) + matches.length) % matches.length;
+      const hit = matches[completion];
+      if (hit) line = hit.name;
+      return;
+    }
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      event.preventDefault();
+      if (!history.length) return;
+      if (event.key === "ArrowUp") historyAt = Math.min(history.length - 1, historyAt + 1);
+      else historyAt = Math.max(-1, historyAt - 1);
+      line = historyAt < 0 ? "" : history[historyAt];
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const value = line;
+      setMode("normal");
+      execute(value);
+    }
+  }
+
+  function onFocus(event: FocusEvent) {
+    if (mode === "command" || mode === "hint") return;
+    if (typingTarget(event.target)) setMode("insert");
+  }
+
+  function onBlur() {
+    queueMicrotask(() => {
+      if (mode === "insert" && !typingTarget(document.activeElement) && !document.body.dataset.appMode) {
+        setMode("normal");
+      }
+    });
+  }
+
+  onMount(() => {
+    const tick = () => {
+      clock = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    };
+    tick();
+    const timer = window.setInterval(tick, 15000);
+    const sync = () => {
+      appMode = document.body.dataset.appMode || "";
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { attributes: true, attributeFilter: ["data-app-mode"] });
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("focusin", onFocus);
+    window.addEventListener("focusout", onBlur);
+    return () => {
+      window.clearInterval(timer);
+      observer.disconnect();
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("focusin", onFocus);
+      window.removeEventListener("focusout", onBlur);
+    };
+  });
+</script>
+
+<div class="shell">
+  <header class="dwmbar" aria-label="Status">
+    <span class="mode">{(appMode || mode).toUpperCase()}</span>
+    <a class="brand" href="/" data-nav onclick={(event) => { event.preventDefault(); go("/"); }}>{brand}</a>
+    {#each tags as tag}
+      <a
+        class="tag"
+        class:here={path === tag.href || (tag.href !== "/" && path.startsWith(tag.href))}
+        href={tag.href}
+        data-nav
+        onclick={(event) => { event.preventDefault(); go(tag.href); }}
+      >{tag.key} {tag.name}</a>
+    {/each}
+    <span class="grow"></span>
+    <span class="msg" role="status">{message}</span>
+    <span class="stat">{status}</span>
+    <span class="stat">{clock}</span>
+    <button class="help" type="button" data-nav onclick={() => (help = true)}>?</button>
+  </header>
+
+  <main id="content" class="work">
+    {@render children()}
+  </main>
+
+  {#if mode === "command"}
+    <div class="cmdline">
+      {#if matches.length}
+        <ul class="completions" role="listbox">
+          {#each matches as item, index}
+            <li class:active={index === completion}><span>{item.name}</span><span class="muted">{item.desc}</span></li>
+          {/each}
+        </ul>
+      {/if}
+      <label class="line">
+        <span>:</span>
+        <input id="vim-cmd" bind:value={line} onkeydown={onCmd} oninput={() => (completion = 0)} autocomplete="off" spellcheck="false" aria-label="Command" />
+      </label>
+    </div>
+  {/if}
+
+  <footer class="statusline">
+    <span>: command · f hint · j/k move · h back · ? help</span>
+    <span class="mono">{path}</span>
+  </footer>
+
+  {#if hints.length}
+    <div class="hint-layer" aria-hidden="true">
+      {#each hints as hint}
+        {#if hint.label.startsWith(hintQuery)}
+          <span class="hint-tag" style={`left:${hint.left}px;top:${hint.top}px`}>{hint.label}</span>
+        {/if}
+      {/each}
+    </div>
+  {/if}
+
+  {#if help}
+    <div class="help-overlay" role="dialog" aria-modal="true" aria-label="Keys">
+      <div class="help-panel">
+        <p class="help-head">keys <span>Esc</span></p>
+        <p><kbd>Esc</kbd> normal · <kbd>i</kbd> insert · <kbd>:</kbd> command · <kbd>f</kbd> hint</p>
+        <p><kbd>j</kbd><kbd>k</kbd> move · <kbd>Enter</kbd> open · <kbd>h</kbd> back · <kbd>g</kbd><kbd>g</kbd> top · <kbd>G</kbd> end</p>
+        <p><kbd>1</kbd>–<kbd>9</kbd> tags · <kbd>/</kbd> filter · <kbd>?</kbd> this list</p>
+        <p>Type <kbd>:</kbd> and a command. Tab completes. Apps keep their own keys.</p>
+      </div>
+    </div>
+  {/if}
+</div>

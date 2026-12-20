@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { Button } from "$lib/components/ui/button/index.js";
+  import { onDestroy, onMount } from "svelte";
   import type { Song, Step } from "$lib/apps";
+  import { setAppCommand, setAppKeys, typingTarget, type Mode } from "$lib/keys";
 
   let { path, go }: { path: string; go: (href: string, event?: MouseEvent) => void } = $props();
 
@@ -32,6 +32,8 @@
   let row = $state(0);
   let track = $state(0);
   let col = $state<"n" | "i" | "v" | "fx">("n");
+  let insert = $state(false);
+  const COLS: ("n" | "i" | "v" | "fx")[] = ["n", "i", "v", "fx"];
   let playing = $state(false);
   let error = $state("");
   let status = $state("stopped");
@@ -176,41 +178,128 @@
     status = "saved";
   }
 
-  function onKey(event: KeyboardEvent) {
-    const target = event.target as HTMLElement | null;
-    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
-    if (!path.startsWith("/grid-synth") || !song) return;
+  function onKey(event: KeyboardEvent, mode: Mode): boolean {
+    if (typingTarget(event.target) || mode === "command" || mode === "hint") return false;
+    if (!path.startsWith("/grid-synth") || !song) return false;
+    if (event.key === "Escape" && insert) {
+      insert = false;
+      delete document.body.dataset.appMode;
+      return true;
+    }
+    if (event.key === ":") return false;
     if (event.key === " ") {
       event.preventDefault();
       if (playing) stop();
       else start("song");
-      return;
+      return true;
     }
     if (event.key === "Enter") {
       event.preventDefault();
       start("pattern");
-      return;
+      return true;
     }
-    if (page !== "pattern") return;
+    if (event.key === "1") { event.preventDefault(); go("/grid-synth"); return true; }
+    if (event.key === "2") { event.preventDefault(); go("/grid-synth/instrument"); return true; }
+    if (event.key === "3") { event.preventDefault(); go("/grid-synth/order"); return true; }
+    if (event.key === "4") { event.preventDefault(); go("/grid-synth/songs"); return true; }
+    if (page !== "pattern") return false;
     const pattern = song.patterns[patternIndex];
-    if (event.key === "j") row = Math.min(pattern.rows.length - 1, row + 1);
-    if (event.key === "k") row = Math.max(0, row - 1);
-    if (event.key === "l") track = Math.min(song.tracks - 1, track + 1);
-    if (event.key === "h") track = Math.max(0, track - 1);
-    if (event.key === "1") go("/grid-synth");
-    if (event.key === "2") go("/grid-synth/instrument");
-    if (event.key === "3") go("/grid-synth/order");
-    if (event.key === "4") go("/grid-synth/songs");
-    const semi = PIANO[event.key];
-    if (semi !== undefined) {
+    if (event.key === "i") {
       event.preventDefault();
-      const note = noteName(semi, song.octave);
-      setStep({ n: note, i: instrumentIndex, v: 64 });
-      playNote(note, instrumentIndex, 64);
-      row = Math.min(pattern.rows.length - 1, row + song.editStep);
+      insert = true;
+      document.body.dataset.appMode = "insert";
+      return true;
     }
-    if (event.key === "Delete" || event.key === "Backspace") setStep({ n: "", i: -1, v: -1, fx: "" });
-    if (event.key === "a") setStep({ n: "OFF" });
+    if (!insert) {
+      if (event.key === "j") { event.preventDefault(); row = Math.min(pattern.rows.length - 1, row + 1); return true; }
+      if (event.key === "k") { event.preventDefault(); row = Math.max(0, row - 1); return true; }
+      if (event.key === "l" || event.key === "h") {
+        event.preventDefault();
+        const index = track * 4 + COLS.indexOf(col) + (event.key === "l" ? 1 : -1);
+        const max = song.tracks * 4 - 1;
+        const next = Math.max(0, Math.min(max, index));
+        track = Math.floor(next / 4);
+        col = COLS[next % 4];
+        return true;
+      }
+      if (event.key === "w") { event.preventDefault(); track = Math.min(song.tracks - 1, track + 1); return true; }
+      if (event.key === "b") { event.preventDefault(); track = Math.max(0, track - 1); return true; }
+      if (event.key === "x") { event.preventDefault(); setStep({ n: "", i: -1, v: -1, fx: "" }); return true; }
+      if (event.key === "[") { song.octave = Math.max(0, song.octave - 1); song = { ...song }; return true; }
+      if (event.key === "]") { song.octave = Math.min(8, song.octave + 1); song = { ...song }; return true; }
+      return false;
+    }
+    if (event.key === "j") { row = Math.min(pattern.rows.length - 1, row + 1); return true; }
+    if (event.key === "k") { row = Math.max(0, row - 1); return true; }
+    if (col === "n") {
+      if (event.key === "1" || event.key === "`") {
+        setStep({ n: "OFF" });
+        return true;
+      }
+      const semi = PIANO[event.key];
+      if (semi !== undefined) {
+        event.preventDefault();
+        const note = noteName(semi, song.octave);
+        setStep({ n: note, i: instrumentIndex, v: 64 });
+        playNote(note, instrumentIndex, 64);
+        row = Math.min(pattern.rows.length - 1, row + song.editStep);
+        return true;
+      }
+    }
+    if ((col === "i" || col === "v") && /^[0-9]$/.test(event.key)) {
+      event.preventDefault();
+      if (col === "i") setStep({ i: Number(event.key) });
+      else setStep({ v: Math.min(80, Number(event.key) * 8) });
+      return true;
+    }
+    if (col === "fx" && /^[0-9a-zA-Z]$/.test(event.key)) {
+      event.preventDefault();
+      const current = pattern.rows[row][track].fx || "";
+      setStep({ fx: (current + event.key.toUpperCase()).slice(-3) });
+      return true;
+    }
+    if (event.key === "Backspace" || event.key === "Delete") {
+      setStep({ n: "", i: -1, v: -1, fx: "" });
+      return true;
+    }
+    return true;
+  }
+
+  function onCommand(line: string): string | void {
+    const [cmd, arg] = line.split(/\s+/, 2);
+    if (cmd === "w" || cmd === "write") {
+      void save();
+      return "written";
+    }
+    if (cmd === "play") {
+      start("song");
+      return "playing";
+    }
+    if (cmd === "stop") {
+      stop();
+      return "stopped";
+    }
+    if (cmd === "bpm" && song) {
+      if (arg) song = { ...song, bpm: Number(arg) || song.bpm };
+      return `bpm ${song.bpm}`;
+    }
+    if (cmd === "pattern") {
+      go("/grid-synth");
+      return "";
+    }
+    if (cmd === "instrument") {
+      go("/grid-synth/instrument");
+      return "";
+    }
+    if (cmd === "order") {
+      go("/grid-synth/order");
+      return "";
+    }
+    if (cmd === "songs" || cmd === "e") {
+      go("/grid-synth/songs");
+      return "";
+    }
+    return undefined;
   }
 
   function nudge(id: string, direction: number) {
@@ -245,11 +334,13 @@
   }
 
   onMount(() => {
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      stop();
-    };
+    setAppKeys(onKey);
+    setAppCommand(onCommand);
+    return () => stop();
+  });
+  onDestroy(() => {
+    setAppKeys(null);
+    setAppCommand(null);
   });
 
   $effect(() => {
@@ -270,8 +361,9 @@
       <a href="/grid-synth/songs" onclick={(event) => go("/grid-synth/songs", event)}>Songs</a>
     </nav>
     <span class="ml-auto text-sm text-muted-foreground">{song.name} · {song.bpm} bpm · {status}</span>
-    <Button size="sm" variant="outline" onclick={() => (playing ? stop() : start("song"))}>{playing ? "Stop" : "Play"}</Button>
-    <Button size="sm" onclick={() => void save()}>Save</Button>
+    <button class="text-sm underline" type="button" onclick={() => (playing ? stop() : start("song"))}>{playing ? "Stop" : "Play"}</button>
+    <button class="text-sm underline" type="button" onclick={() => void save()}>Save</button>
+    <span class="text-sm text-muted-foreground">{insert ? "INSERT" : "NORMAL"} · {col}</span>
   </div>
 
   {#if page === "pattern"}
@@ -281,7 +373,7 @@
           <tr class="text-left text-muted-foreground">
             <th class="py-1 pr-2">#</th>
             {#each Array(song.tracks) as _, trackIndex}
-              <th class="py-1 pr-3" colspan="3">Track {trackIndex}</th>
+              <th class="py-1 pr-3" colspan="4">Track {trackIndex}</th>
             {/each}
           </tr>
         </thead>
@@ -290,21 +382,22 @@
             <tr class={rowIndex === row ? "bg-muted" : ""}>
               <td class="py-0.5 pr-2 text-muted-foreground">{String(rowIndex).padStart(2, "0")}</td>
               {#each steps as step, trackIndex}
-                <td class="pr-2"><button type="button" class={rowIndex === row && trackIndex === track ? "font-semibold" : ""} onclick={() => { row = rowIndex; track = trackIndex; }}>{cell(step, "n")}</button></td>
+                <td class="pr-2"><button type="button" class={rowIndex === row && trackIndex === track && col === "n" ? "font-semibold" : ""} onclick={() => { row = rowIndex; track = trackIndex; col = "n"; }}>{cell(step, "n")}</button></td>
                 <td class="pr-2 text-muted-foreground">{cell(step, "i")}</td>
-                <td class="pr-3 text-muted-foreground">{cell(step, "v")}</td>
+                <td class="pr-2 text-muted-foreground">{cell(step, "v")}</td>
+                <td class="pr-3 text-muted-foreground">{cell(step, "fx")}</td>
               {/each}
             </tr>
           {/each}
         </tbody>
       </table>
     </div>
-    <p class="mt-3 text-sm text-muted-foreground">hjkl move · piano keys write notes · Space plays · Enter plays the pattern</p>
+    <p class="mt-3 text-sm text-muted-foreground">hjkl move · i insert · piano keys write notes · Space plays · Enter plays the pattern</p>
   {:else if page === "instrument"}
     <p class="mb-3 text-sm text-muted-foreground">{song.instruments[instrumentIndex]?.name}</p>
     <div class="flex flex-wrap gap-2">
       {#each song.instruments as instrument, index}
-        <Button size="sm" variant={index === instrumentIndex ? "secondary" : "ghost"} onclick={() => (instrumentIndex = index)}>{instrument.name}</Button>
+        <button class="border px-2 py-1 text-sm" type="button" aria-pressed={index === instrumentIndex} onclick={() => (instrumentIndex = index)}>{instrument.name}</button>
       {/each}
     </div>
     <div class="mt-4 grid gap-2 sm:grid-cols-2">

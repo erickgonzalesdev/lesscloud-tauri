@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
+  import { setAppKeys, type Mode } from "$lib/keys";
   import { Button } from "$lib/components/ui/button/index.js";
   import { applyKey, compile, editSteps, editView, hintFor, stepLabel, type EditorId } from "$lib/trainer/drills";
   import { EDITORS, STACKS, clearKey, drillsFor, loadEditorPref, loadStackPref, saveEditorPref, saveStackPref, type StackId } from "$lib/trainer/catalog";
@@ -100,10 +101,15 @@
       .then((value) => {
         cleared = value && typeof value === "object" ? (value as Record<string, boolean>) : {};
       });
-    window.addEventListener("keydown", onKey);
+    setAppKeys((event: KeyboardEvent, mode: Mode) => {
+      if (mode !== "normal") return false;
+      if (event.key === ":" || event.key === "?" || event.key === "f") return false;
+      onKey(event);
+      return true;
+    });
     queueMicrotask(() => document.getElementById("trainer-stage")?.focus());
-    return () => window.removeEventListener("keydown", onKey);
   });
+  onDestroy(() => setAppKeys(null));
 </script>
 
 <div class="mt-8 grid gap-6 lg:grid-cols-[14rem_1fr]">

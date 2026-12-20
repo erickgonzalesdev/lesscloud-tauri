@@ -113,6 +113,82 @@ impl Store {
         Ok(Some(site))
     }
 
+    pub fn files(&self, id: &str) -> Result<Vec<String>, String> {
+        if !valid_id(id) {
+            return Err("Unknown site.".into());
+        }
+        let root = self.dir.join(id);
+        if !root.join("site.json").is_file() {
+            return Err("Unknown site.".into());
+        }
+        let mut files = vec!["hugo.toml".into(), "site.json".into()];
+        let content = root.join("content");
+        if let Ok(entries) = fs::read_dir(content) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.ends_with(".md") {
+                    files.push(format!("content/{name}"));
+                }
+            }
+        }
+        files.sort();
+        Ok(files)
+    }
+
+    pub fn read_file(&self, id: &str, rel: &str) -> Result<Option<String>, String> {
+        let path = self.safe_file(id, rel)?;
+        match fs::read_to_string(path) {
+            Ok(text) => Ok(Some(text)),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(err) => Err(err.to_string()),
+        }
+    }
+
+    pub fn write_file(&self, id: &str, rel: &str, body: &str) -> Result<Option<Site>, String> {
+        let path = self.safe_file(id, rel)?;
+        let Some(mut site) = self.get(id).map_err(|err| err.to_string())? else {
+            return Ok(None);
+        };
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        }
+        fs::write(&path, body).map_err(|err| err.to_string())?;
+        if rel == "site.json" {
+            site = serde_json::from_str(body).map_err(|err| err.to_string())?;
+            site.id = id.to_string();
+        } else if let Some(field) = content_field(rel) {
+            let text = strip_front_matter(body);
+            match field {
+                "home" => site.home = text,
+                "services" => site.services = text,
+                "about" => site.about = text,
+                "contact" => site.contact = text,
+                _ => {}
+            }
+        }
+        let saved = self.save(id, site)?;
+        if rel == "hugo.toml" {
+            fs::write(&path, body).map_err(|err| err.to_string())?;
+        }
+        Ok(saved)
+    }
+
+    fn safe_file(&self, id: &str, rel: &str) -> Result<PathBuf, String> {
+        if !valid_id(id) {
+            return Err("Unknown site.".into());
+        }
+        let allowed = rel == "hugo.toml"
+            || rel == "site.json"
+            || (rel.starts_with("content/")
+                && rel.ends_with(".md")
+                && !rel.contains("..")
+                && rel.matches('/').count() == 1);
+        if !allowed {
+            return Err("That file is outside the site source.".into());
+        }
+        Ok(self.dir.join(id).join(rel))
+    }
+
     pub fn preview(&self, id: &str, page: &str) -> std::io::Result<Option<String>> {
         let Some(site) = self.get(id)? else {
             return Ok(None);
@@ -208,6 +284,26 @@ fn escape(value: &str) -> String {
         .replace('"', "&quot;")
 }
 
+fn content_field(rel: &str) -> Option<&'static str> {
+    match rel {
+        "content/_index.md" => Some("home"),
+        "content/services.md" => Some("services"),
+        "content/about.md" => Some("about"),
+        "content/contact.md" => Some("contact"),
+        _ => None,
+    }
+}
+
+fn strip_front_matter(body: &str) -> String {
+    let trimmed = body.trim_start();
+    if let Some(rest) = trimmed.strip_prefix("+++") {
+        if let Some(end) = rest.find("+++") {
+            return rest[end + 3..].trim().to_string();
+        }
+    }
+    body.trim().to_string()
+}
+
 fn slug(name: &str) -> String {
     let mut out = String::new();
     let mut dash = false;
@@ -264,5 +360,16 @@ mod tests {
         let html = store.preview(&site.id, "").unwrap().unwrap();
         assert!(html.contains("North Studio"));
         assert!(dir.path().join("north-studio/hugo.toml").is_file());
+        let files = store.files(&site.id).unwrap();
+        assert!(files.iter().any(|file| file == "content/_index.md"));
+        store
+            .write_file(
+                &site.id,
+                "content/_index.md",
+                "+++\ntitle = \"Home\"\n+++\n\nA quieter home page.\n",
+            )
+            .unwrap();
+        let saved = store.get(&site.id).unwrap().unwrap();
+        assert_eq!(saved.home, "A quieter home page.");
     }
 }

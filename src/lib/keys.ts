@@ -1,0 +1,94 @@
+export type Mode = "normal" | "insert" | "command" | "hint";
+
+export type Command = {
+  name: string;
+  desc: string;
+  aliases?: string[];
+};
+
+type AppKeys = (event: KeyboardEvent, mode: Mode) => boolean;
+type AppCommand = (line: string) => string | void | Promise<string | void>;
+
+let appKeys: AppKeys | null = null;
+let appCommand: AppCommand | null = null;
+
+export function setAppKeys(next: AppKeys | null) {
+  appKeys = next;
+}
+
+export function currentAppKeys(): AppKeys | null {
+  return appKeys;
+}
+
+export function setAppCommand(next: AppCommand | null) {
+  appCommand = next;
+}
+
+export function currentAppCommand(): AppCommand | null {
+  return appCommand;
+}
+
+export function typingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+}
+
+export function navItems(): HTMLElement[] {
+  const root = document.getElementById("content") ?? document;
+  return [...root.querySelectorAll<HTMLElement>("[data-nav]")].filter((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  });
+}
+
+export function moveNav(delta: number) {
+  const items = navItems();
+  if (!items.length) return;
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement.closest<HTMLElement>("[data-nav]") : null;
+  const index = active ? items.indexOf(active) : -1;
+  const next = items[Math.max(0, Math.min(items.length - 1, (index < 0 ? 0 : index) + delta))];
+  next?.focus();
+  next?.scrollIntoView({ block: "nearest" });
+}
+
+export function jumpNav(where: "first" | "last") {
+  const items = navItems();
+  const next = where === "first" ? items[0] : items[items.length - 1];
+  next?.focus();
+  next?.scrollIntoView({ block: "nearest" });
+}
+
+export function followNav() {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement) {
+    const row = active.closest<HTMLElement>("[data-nav]");
+    if (row) {
+      row.click();
+      const link = row.matches("a,button") ? row : row.querySelector<HTMLElement>("a,button");
+      if (link && link !== row) link.click();
+    }
+  }
+}
+
+export function hintTargets(): { el: HTMLElement; label: string }[] {
+  const nodes = [...document.querySelectorAll<HTMLElement>("a, button, [data-nav], input, textarea")].filter((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && !el.closest("[hidden]") && !el.closest(".cmdline");
+  });
+  const alphabet = "asdfghjkl";
+  return nodes.slice(0, alphabet.length ** 2).map((el, index) => {
+    const wide = nodes.length > alphabet.length;
+    const a = wide ? alphabet[Math.floor(index / alphabet.length)] : "";
+    const b = alphabet[index % alphabet.length];
+    return { el, label: `${a}${b}` };
+  });
+}
+
+export function matchCommand(commands: Command[], query: string): Command[] {
+  const head = query.trim().replace(/^:/, "").split(/\s+/)[0]?.toLowerCase() ?? "";
+  if (!head) return commands.slice(0, 12);
+  return commands
+    .filter((command) => command.name.startsWith(head) || command.aliases?.some((alias) => alias.startsWith(head)))
+    .slice(0, 12);
+}

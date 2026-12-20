@@ -19,6 +19,7 @@ fn state() -> AppState {
         },
         dist: std::path::PathBuf::from("dist"),
         workshop: Arc::new(workshop),
+        host: None,
     }
 }
 

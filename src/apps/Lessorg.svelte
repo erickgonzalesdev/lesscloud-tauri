@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { Button } from "$lib/components/ui/button/index.js";
-  import { Textarea } from "$lib/components/ui/textarea/index.js";
+  import { onDestroy, onMount } from "svelte";
   import type { Heading, Outline } from "$lib/apps";
+  import { setAppCommand, setAppKeys, typingTarget, type Mode } from "$lib/keys";
 
   let { path, go }: { path: string; go: (href: string, event?: MouseEvent) => void } = $props();
 
@@ -11,22 +10,13 @@
   let source = $state("");
   let draft = $state("* ");
   let query = $state("");
-  let filterOpen = $state(false);
   let open = $state<Record<string, boolean>>({});
   let selected = $state("");
   let error = $state("");
-  let status = $state("");
 
   const zoomId = $derived(path.startsWith("/lessorg/z/") ? path.slice("/lessorg/z/".length) : "");
   const readId = $derived(path.startsWith("/lessorg/read/") ? path.slice("/lessorg/read/".length) : "");
   const editId = $derived(path.startsWith("/lessorg/edit/") ? path.slice("/lessorg/edit/".length) : "");
-
-  function walk(nodes: Heading[], visit: (node: Heading) => void) {
-    for (const node of nodes) {
-      visit(node);
-      walk(node.children, visit);
-    }
-  }
 
   function find(nodes: Heading[], id: string): Heading | null {
     for (const node of nodes) {
@@ -37,19 +27,31 @@
     return null;
   }
 
+  function parentOf(nodes: Heading[], id: string, parent: Heading | null = null): Heading | null {
+    for (const node of nodes) {
+      if (node.id === id) return parent;
+      const found = parentOf(node.children, id, node);
+      if (found || node.children.some((child) => child.id === id)) return found ?? node;
+    }
+    return null;
+  }
+
   function tagged(nodes: Heading[], tag: string): Heading[] {
     const rows: Heading[] = [];
-    walk(nodes, (node) => {
-      if (node.tags.includes(tag)) rows.push(node);
-    });
+    const walk = (list: Heading[]) => {
+      for (const node of list) {
+        if (node.tags.includes(tag)) rows.push(node);
+        walk(node.children);
+      }
+    };
+    walk(nodes);
     return rows;
   }
 
   function matches(node: Heading, q: string): boolean {
     if (!q) return true;
     const hay = `${node.title} ${node.body} ${node.tags.join(" ")}`.toLowerCase();
-    if (hay.includes(q)) return true;
-    return node.children.some((child) => matches(child, q));
+    return hay.includes(q) || node.children.some((child) => matches(child, q));
   }
 
   const visibleRoots = $derived.by(() => {
@@ -76,12 +78,24 @@
     return rows;
   });
 
+  const place = $derived.by(() => {
+    if (!outline || !selected) return [];
+    const trail: Heading[] = [];
+    let id = selected;
+    while (id) {
+      const node = find(outline.roots, id);
+      if (!node) break;
+      trail.unshift(node);
+      id = parentOf(outline.roots, id)?.id ?? "";
+    }
+    return trail;
+  });
+
   async function load() {
     error = "";
-    status = "";
     const response = await fetch("/api/lessorg");
     if (!response.ok) {
-      error = "The outline could not be read.";
+      error = response.status === 503 ? "lessorg is stopped." : "The outline could not be read.";
       return;
     }
     outline = await response.json();
@@ -95,16 +109,22 @@
       }
       heading = await one.json();
       source = heading?.source ?? "";
+      selected = id;
     } else {
       heading = null;
+      if (!selected && flat[0]) selected = flat[0].id;
     }
-    if (!selected && flat[0]) selected = flat[0].id;
   }
 
   function toggle(id: string) {
     const node = outline ? find(outline.roots, id) : null;
     const current = open[id] ?? ((node?.level ?? 1) <= 2);
     open = { ...open, [id]: !current };
+  }
+
+  function move(delta: number) {
+    const index = Math.max(0, flat.findIndex((node) => node.id === selected));
+    selected = flat[Math.max(0, Math.min(flat.length - 1, index + delta))]?.id ?? selected;
   }
 
   async function save() {
@@ -135,27 +155,113 @@
     go(`/lessorg/read/${created.id}`);
   }
 
-  function onKey(event: KeyboardEvent) {
-    const target = event.target as HTMLElement | null;
-    const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
-    if (typing) return;
-    if (path !== "/lessorg" && !path.startsWith("/lessorg/z/")) return;
-    const index = Math.max(0, flat.findIndex((node) => node.id === selected));
-    if (event.key === "j") selected = flat[Math.min(flat.length - 1, index + 1)]?.id ?? selected;
-    if (event.key === "k") selected = flat[Math.max(0, index - 1)]?.id ?? selected;
-    if (event.key === "l" && selected) toggle(selected);
-    if (event.key === "h" && selected) open = { ...open, [selected]: false };
-    if (event.key === "Enter" && selected) go(`/lessorg/z/${selected}`);
+  function onKey(event: KeyboardEvent, mode: Mode): boolean {
+    if (typingTarget(event.target)) {
+      if (event.key === "Escape") {
+        (event.target as HTMLElement).blur();
+        return true;
+      }
+      return false;
+    }
+    if (mode !== "normal") return false;
+    if (event.key === ":") return false;
+    if (readId || editId) {
+      if (event.key === "e" && heading) {
+        event.preventDefault();
+        go(`/lessorg/edit/${heading.id}`);
+        return true;
+      }
+      if (event.key === "u" || event.key === "h") {
+        event.preventDefault();
+        go(heading ? `/lessorg/z/${heading.id}` : "/lessorg");
+        return true;
+      }
+      return false;
+    }
+    if (path !== "/lessorg" && !path.startsWith("/lessorg/z/")) return false;
+    if (event.key === "j") {
+      event.preventDefault();
+      move(1);
+      return true;
+    }
+    if (event.key === "k") {
+      event.preventDefault();
+      move(-1);
+      return true;
+    }
+    if (event.key === "l" && selected) {
+      event.preventDefault();
+      const node = flat.find((item) => item.id === selected);
+      const expanded = open[selected] ?? ((node?.level ?? 1) <= 2);
+      if (node?.children.length && !expanded) toggle(selected);
+      else if (node?.children[0]) selected = node.children[0].id;
+      else go(`/lessorg/z/${selected}`);
+      return true;
+    }
+    if (event.key === "h" && selected) {
+      event.preventDefault();
+      const node = outline ? find(outline.roots, selected) : null;
+      const expanded = open[selected] ?? ((node?.level ?? 1) <= 2);
+      if (node?.children.length && expanded) open = { ...open, [selected]: false };
+      else {
+        const parent = outline ? parentOf(outline.roots, selected) : null;
+        if (parent) selected = parent.id;
+        else if (zoomId) go("/lessorg");
+      }
+      return true;
+    }
+    if (event.key === "Enter" && selected) {
+      event.preventDefault();
+      go(`/lessorg/read/${selected}`);
+      return true;
+    }
+    if (event.key === "Tab" && selected) {
+      event.preventDefault();
+      go(`/lessorg/z/${selected}`);
+      return true;
+    }
+    if (event.key === "o") {
+      event.preventDefault();
+      go("/lessorg/new");
+      return true;
+    }
+    if (event.key === "t") {
+      event.preventDefault();
+      go("/lessorg/tags");
+      return true;
+    }
     if (event.key === "/") {
       event.preventDefault();
-      filterOpen = true;
-      queueMicrotask(() => document.getElementById("outline-filter")?.focus());
+      document.getElementById("outline-filter")?.focus();
+      return true;
     }
+    return false;
+  }
+
+  function onCommand(line: string): string | void {
+    const [cmd] = line.split(/\s+/);
+    if ((cmd === "w" || cmd === "write") && editId) {
+      void save();
+      return "written";
+    }
+    if (cmd === "e" && (heading || selected)) {
+      go(`/lessorg/edit/${heading?.id || selected}`);
+      return "";
+    }
+    if (cmd === "o" || cmd === "new") {
+      go("/lessorg/new");
+      return "";
+    }
+    return undefined;
   }
 
   onMount(() => {
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    setAppKeys(onKey);
+    setAppCommand(onCommand);
+  });
+  onDestroy(() => {
+    setAppKeys(null);
+    setAppCommand(null);
   });
 
   $effect(() => {
@@ -165,72 +271,71 @@
 </script>
 
 {#if error}
-  <p class="mt-8 text-sm text-muted-foreground">{error}</p>
+  <p class="mt-4 text-sm text-muted-foreground">{error}</p>
 {:else if path === "/lessorg/tags" && outline}
-  <h1 class="mt-8 mb-4 text-xl font-semibold">Tags</h1>
-  <ul class="grid gap-2 text-sm">
-    {#each outline.tags as tag}
-      <li><a href={`/lessorg/tags/${tag.name}`} onclick={(event) => go(`/lessorg/tags/${tag.name}`, event)}>{tag.name}</a> <span class="text-muted-foreground">{tag.count}</span></li>
-    {/each}
-  </ul>
+  <h1 class="mt-2 mb-3 text-xl font-semibold">Tags</h1>
+  {#each outline.tags as tag}
+    <button class="nav-row" data-nav type="button" onclick={() => go(`/lessorg/tags/${tag.name}`)}><span>{tag.name}</span><span class="text-muted-foreground">{tag.count}</span></button>
+  {/each}
 {:else if path.startsWith("/lessorg/tags/") && outline}
   {@const tag = path.slice("/lessorg/tags/".length)}
-  <h1 class="mt-8 mb-4 text-xl font-semibold">{tag}</h1>
-  <ul class="grid gap-2 text-sm">
-    {#each tagged(outline.roots, tag) as node}
-      <li><a href={`/lessorg/read/${node.id}`} onclick={(event) => go(`/lessorg/read/${node.id}`, event)}>{node.title}</a></li>
-    {/each}
-  </ul>
+  <h1 class="mt-2 mb-3 text-xl font-semibold">{tag}</h1>
+  {#each tagged(outline.roots, tag) as node}
+    <button class="nav-row" data-nav type="button" onclick={() => go(`/lessorg/read/${node.id}`)}><span>{node.title}</span><span class="text-muted-foreground">{node.tags.join(" ")}</span></button>
+  {/each}
 {:else if path === "/lessorg/new"}
-  <h1 class="mt-8 mb-4 text-xl font-semibold">New heading</h1>
+  <h1 class="mt-2 mb-3 text-xl font-semibold">Write</h1>
   <form class="grid gap-3" onsubmit={(event) => { event.preventDefault(); void create(); }}>
-    <Textarea class="min-h-48 font-mono" bind:value={draft} aria-label="Org heading" />
-    <div><Button type="submit">Add</Button></div>
+    <textarea class="min-h-48 border bg-transparent p-2 font-mono text-sm" bind:value={draft} aria-label="Org heading"></textarea>
+    <div><button class="border px-2 py-1 text-sm" type="submit">Add</button></div>
   </form>
 {:else if editId && heading}
-  <h1 class="mt-8 mb-4 text-xl font-semibold">{heading.title}</h1>
+  <h1 class="mt-2 mb-3 text-xl font-semibold">{heading.title}</h1>
   <form class="grid gap-3" onsubmit={(event) => { event.preventDefault(); void save(); }}>
-    <Textarea class="min-h-72 font-mono text-sm" bind:value={source} aria-label="Org source" />
-    <div class="flex gap-2">
-      <Button type="submit">Save</Button>
-      <Button type="button" variant="outline" onclick={() => go(`/lessorg/read/${editId}`)}>Cancel</Button>
+    <textarea class="min-h-72 border bg-transparent p-2 font-mono text-sm" bind:value={source} aria-label="Org source"></textarea>
+    <div class="flex gap-3 text-sm">
+      <button class="border px-2 py-1" type="submit">Save</button>
+      <button class="underline" type="button" onclick={() => go(`/lessorg/read/${editId}`)}>Cancel</button>
     </div>
   </form>
 {:else if readId && heading}
-  <article class="mt-8">
+  <article class="mt-2">
     <p class="text-sm text-muted-foreground">{heading.tags.join(" ")}</p>
     <h1 class="mt-1 text-xl font-semibold">{heading.todo ? `${heading.todo} ` : ""}{heading.title}</h1>
     <div class="mt-4 max-w-[66ch] whitespace-pre-wrap leading-relaxed">{heading.body}</div>
-    <div class="mt-6 flex gap-2">
-      <Button variant="outline" onclick={() => go(`/lessorg/edit/${heading!.id}`)}>Edit</Button>
-      <Button variant="outline" onclick={() => go(`/lessorg/z/${heading!.id}`)}>Zoom</Button>
-    </div>
+    <p class="mt-4 text-sm"><button class="underline" type="button" onclick={() => go(`/lessorg/edit/${heading!.id}`)}>Edit</button> · <button class="underline" type="button" onclick={() => go(`/lessorg/z/${heading!.id}`)}>Zoom</button></p>
   </article>
 {:else if outline}
-  <div class="mt-8 mb-4 flex items-baseline justify-between gap-3">
-    <h1 class="text-xl font-semibold">lessorg</h1>
-    <div class="flex gap-2">
-      <Button size="sm" variant="outline" onclick={() => go("/lessorg/tags")}>Tags</Button>
-      <Button size="sm" onclick={() => go("/lessorg/new")}>New</Button>
-    </div>
+  <div class="mt-2 mb-3 flex items-baseline justify-between gap-3">
+    <h1 class="text-xl font-semibold">{zoomId ? (find(outline.roots, zoomId)?.title ?? "lessorg") : "lessorg"}</h1>
+    <p class="text-sm text-muted-foreground">j/k · h/l · Enter read · Tab zoom · o write · / filter</p>
   </div>
-  {#if filterOpen}
-    <input id="outline-filter" class="mb-4 w-full border bg-transparent px-2 py-1 text-sm" bind:value={query} placeholder="Filter" />
-  {/if}
-  <ol class="grid gap-1 text-sm">
-    {#each flat as node}
-      {@const expanded = open[node.id] ?? node.level <= 2}
-      <li style={`padding-left: ${(node.level - (visibleRoots[0]?.level ?? 1)) * 1.25}rem`} class={node.id === selected ? "bg-muted" : ""}>
-        {#if node.children.length}
-          <button class="mr-1 text-muted-foreground" type="button" onclick={() => toggle(node.id)}>{expanded || query ? "−" : "+"}</button>
-        {:else}
-          <span class="mr-1 inline-block w-3"></span>
-        {/if}
-        <a href={`/lessorg/read/${node.id}`} onclick={(event) => { selected = node.id; go(`/lessorg/read/${node.id}`, event); }}>{node.todo ? `${node.todo} ` : ""}{node.title}</a>
-        {#if node.tags.length}<span class="ml-2 text-muted-foreground">{node.tags.join(" ")}</span>{/if}
-        {#if !expanded && node.children.length}<span class="ml-2 text-muted-foreground">{node.children.length}</span>{/if}
-      </li>
-    {/each}
-  </ol>
+  <input id="outline-filter" data-filter class="mb-4 w-full border bg-transparent px-2 py-1 text-sm" bind:value={query} placeholder="Filter" />
+  <div class="grid gap-6 md:grid-cols-[14rem_1fr]">
+    <ol class="text-sm">
+      {#each place as node, index}
+        <li style={`padding-left:${index * 0.75}rem`}>
+          <button class="underline" type="button" onclick={() => go(`/lessorg/z/${node.id}`)}>{node.title}</button>
+        </li>
+      {/each}
+    </ol>
+    <ol class="grid gap-0.5 text-sm">
+      {#each flat as node}
+        {@const expanded = open[node.id] ?? node.level <= 2}
+        <li>
+          <button
+            class="nav-row"
+            data-nav
+            type="button"
+            aria-current={node.id === selected ? "true" : undefined}
+            style={`padding-left:${(node.level - (visibleRoots[0]?.level ?? 1)) * 1.1}rem`}
+            onclick={() => { selected = node.id; go(`/lessorg/read/${node.id}`); }}
+          >
+            <span>{node.children.length ? (expanded || query ? "− " : "+ ") : ""}{node.todo ? `${node.todo} ` : ""}{node.title}</span>
+            <span class="text-muted-foreground">{node.tags.join(" ")}</span>
+          </button>
+        </li>
+      {/each}
+    </ol>
+  </div>
 {/if}
-{#if status}<p class="mt-4 text-sm text-muted-foreground">{status}</p>{/if}

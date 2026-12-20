@@ -1,63 +1,107 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Button } from "$lib/components/ui/button/index.js";
-  import * as Card from "$lib/components/ui/card/index.js";
-  import * as Table from "$lib/components/ui/table/index.js";
-  import { api, statusLine, type AppStatus, type License, type Mount, type NetInterface, type Overview } from "./lib/api";
+  import Shell from "./lib/Shell.svelte";
+  import {
+    api,
+    statusLine,
+    type ContainerRow,
+    type Engine,
+    type ImageRow,
+    type License,
+    type Mount,
+    type NetInterface,
+    type Overview,
+    type ServiceStatus,
+    type VolumeRow,
+  } from "./lib/api";
+  import type { Command, Mode } from "./lib/keys";
   import Lessorg from "./apps/Lessorg.svelte";
   import Northline from "./apps/Northline.svelte";
   import Trainer from "./apps/Trainer.svelte";
   import GridSynth from "./apps/GridSynth.svelte";
 
-  type Crumb = { name: string; href?: string };
   type Theme = "light" | "dark" | "system";
+
+  const tags = [
+    { key: "1", name: "instance", href: "/" },
+    { key: "2", name: "apps", href: "/apps" },
+    { key: "3", name: "deploy", href: "/deploy" },
+    { key: "4", name: "storage", href: "/storage" },
+    { key: "5", name: "network", href: "/network" },
+    { key: "6", name: "containers", href: "/containers" },
+  ];
 
   let path = $state(location.pathname);
   let theme = $state<Theme>("system");
   let license = $state<License | null>(null);
   let overview = $state<Overview | null>(null);
-  let apps = $state<AppStatus[]>([]);
-  let app = $state<AppStatus | null>(null);
+  let engine = $state<Engine | null>(null);
+  let services = $state<ServiceStatus[]>([]);
+  let service = $state<ServiceStatus | null>(null);
+  let logs = $state("");
   let mounts = $state<Mount[]>([]);
   let interfaces = $state<NetInterface[]>([]);
+  let containers = $state<ContainerRow[]>([]);
+  let images = $state<ImageRow[]>([]);
+  let volumes = $state<VolumeRow[]>([]);
   let error = $state("");
   let missing = $state(false);
+  let notice = $state("");
+  let deployId = $state("");
+  let deployName = $state("");
+  let deployImage = $state("");
+  let deployPort = $state("");
+  let deployCommand = $state("");
+  let deployVolume = $state("");
+  let deployContainerPort = $state("");
+  let deployHealth = $state("");
+  let pullName = $state("");
+  let compose = $state("");
 
   const inApp = $derived(
-    path === "/lessorg" || path.startsWith("/lessorg/") ||
-    path === "/website-builder" || path.startsWith("/website-builder/") ||
-    path === "/trainer" || path.startsWith("/trainer/") ||
-    path === "/grid-synth" || path.startsWith("/grid-synth/"),
+    path.startsWith("/lessorg") ||
+      path.startsWith("/website-builder") ||
+      path.startsWith("/trainer") ||
+      path.startsWith("/grid-synth"),
   );
-  const crumbs = $derived(crumbsFor(path, app?.name));
-  const title = $derived(titleFor(path, app?.name, missing));
+  const serviceId = $derived(path.startsWith("/apps/") ? path.slice(6).split("/")[0] : "");
+  const barStatus = $derived.by(() => {
+    const parts: string[] = [];
+    if (overview) parts.push(statusLine(overview.host));
+    if (engine) parts.push(engine.kind);
+    const running = services.filter((item) => item.state === "running").length;
+    if (services.length) parts.push(`${running}/${services.length} up`);
+    return parts.join(" · ");
+  });
 
-  function crumbsFor(current: string, appName?: string): Crumb[] {
-    if (current === "/") return [];
-    if (current === "/apps") return [{ name: "Apps" }];
-    if (current.startsWith("/apps/")) return [{ name: "Apps", href: "/apps" }, { name: appName || current.slice(6) }];
-    if (current === "/storage") return [{ name: "Storage" }];
-    if (current === "/network") return [{ name: "Network" }];
-    if (current === "/lessorg" || current.startsWith("/lessorg/")) return [{ name: "Apps", href: "/apps" }, { name: "lessorg" }];
-    if (current === "/website-builder" || current.startsWith("/website-builder/")) return [{ name: "Apps", href: "/apps" }, { name: "Northline" }];
-    if (current === "/trainer" || current.startsWith("/trainer/")) return [{ name: "Apps", href: "/apps" }, { name: "trainer" }];
-    if (current === "/grid-synth" || current.startsWith("/grid-synth/")) return [{ name: "Apps", href: "/apps" }, { name: "grid-synth" }];
-    return [{ name: "Not found" }];
-  }
-
-  function titleFor(current: string, appName: string | undefined, notFound: boolean): string {
-    if (notFound) return "Not found";
-    if (current === "/") return "Instance";
-    if (current === "/apps") return "Apps";
-    if (current.startsWith("/apps/")) return appName || "App";
-    if (current.startsWith("/lessorg")) return "lessorg";
-    if (current.startsWith("/website-builder")) return "Northline";
-    if (current.startsWith("/trainer")) return "trainer";
-    if (current.startsWith("/grid-synth")) return "grid-synth";
-    if (current === "/storage") return "Storage";
-    if (current === "/network") return "Network";
-    return "lesscloud";
-  }
+  const commands = $derived.by((): Command[] => {
+    const list: Command[] = [
+      { name: "instance", desc: "Instance overview", aliases: ["home"] },
+      { name: "apps", desc: "Services on this host" },
+      { name: "deploy", desc: "Deploy a service" },
+      { name: "storage", desc: "Mounts" },
+      { name: "network", desc: "Interfaces" },
+      { name: "containers", desc: "Containers" },
+      { name: "images", desc: "Images" },
+      { name: "volumes", desc: "Volumes" },
+      { name: "lessorg", desc: "Open lessorg" },
+      { name: "northline", desc: "Open Northline", aliases: ["website-builder"] },
+      { name: "trainer", desc: "Open trainer" },
+      { name: "grid-synth", desc: "Open grid-synth" },
+      { name: "start", desc: ":start [service]" },
+      { name: "stop", desc: ":stop [service]" },
+      { name: "restart", desc: ":restart [service]" },
+      { name: "logs", desc: ":logs [service]" },
+      { name: "pull", desc: ":pull image" },
+      { name: "deploy", desc: ":deploy id image host-port container-port" },
+      { name: "remove", desc: ":remove service" },
+      { name: "compose", desc: "Show the service compose file" },
+      { name: "theme", desc: ":theme light|dark|system" },
+      { name: "help", desc: "Key help" },
+    ];
+    for (const item of services) list.push({ name: item.id, desc: `${item.name} · ${item.state}` });
+    return list;
+  });
 
   function applyTheme(next: Theme) {
     theme = next;
@@ -73,93 +117,238 @@
     }
     history.pushState({}, "", href);
     path = href;
+    notice = "";
     void load();
   }
 
   async function load() {
     error = "";
     missing = false;
-    app = null;
+    service = null;
     try {
       license = await api.license();
       if (!license.allowed) return;
+      overview = await api.overview();
+      engine = await api.engine();
+      services = await api.services();
       if (inApp) {
-        document.title = `${title} · lesscloud`;
+        document.title = `${path.split("/")[1]} · lesscloud`;
         return;
       }
-      if (path === "/") overview = await api.overview();
-      else if (path === "/apps") apps = await api.apps();
-      else if (path.startsWith("/apps/")) {
-        const id = path.slice(6);
+      if (path === "/apps" || path === "/") services = await api.services();
+      else if (serviceId) {
         try {
-          app = await api.app(id);
+          service = await api.service(serviceId);
+          logs = (await api.logs(serviceId)).logs;
+          compose = (await api.compose(serviceId)).compose;
         } catch {
           missing = true;
         }
       } else if (path === "/storage") mounts = await api.storage();
       else if (path === "/network") interfaces = await api.network();
-      else missing = true;
+      else if (path === "/containers") containers = await api.containers();
+      else if (path === "/images") images = await api.images();
+      else if (path === "/volumes") volumes = await api.volumes();
+      else if (path !== "/" && path !== "/deploy" && path !== "/apps") missing = true;
     } catch (err) {
       error = err instanceof Error ? err.message : "The panel did not answer.";
     }
-    document.title = `${titleFor(path, app?.name, missing)} · lesscloud`;
+    document.title = `${titleFor(path)} · lesscloud`;
+  }
+
+  function titleFor(current: string): string {
+    if (current === "/") return "Instance";
+    return current.replace(/^\//, "") || "lesscloud";
+  }
+
+  function selectedId(): string {
+    const active = document.activeElement?.closest<HTMLElement>("[data-id]");
+    return active?.dataset.id || serviceId || services[0]?.id || "";
+  }
+
+  async function act(action: "start" | "stop" | "restart", id: string) {
+    if (!id) return "No service selected.";
+    notice = `${action} ${id}`;
+    try {
+      if (action === "start") await api.start(id);
+      if (action === "stop") await api.stop(id);
+      if (action === "restart") await api.restart(id);
+      await load();
+      notice = `${action} ${id}`;
+      return `${action} ${id}`;
+    } catch (err) {
+      return err instanceof Error ? err.message : "The host refused that.";
+    }
+  }
+
+  async function run(raw: string): Promise<string | void> {
+    const [cmd, ...rest] = raw.split(/\s+/);
+    const arg = rest.join(" ");
+    const routes: Record<string, string> = {
+      instance: "/",
+      home: "/",
+      apps: "/apps",
+      deploy: "/deploy",
+      storage: "/storage",
+      network: "/network",
+      containers: "/containers",
+      images: "/images",
+      volumes: "/volumes",
+      lessorg: "/lessorg",
+      northline: "/website-builder",
+      "website-builder": "/website-builder",
+      trainer: "/trainer",
+      "grid-synth": "/grid-synth",
+    };
+    if (routes[cmd]) {
+      go(routes[cmd]);
+      return;
+    }
+    if (services.some((item) => item.id === cmd)) {
+      go(`/apps/${cmd}`);
+      return;
+    }
+    if (cmd === "start" || cmd === "stop" || cmd === "restart") return act(cmd, arg || selectedId());
+    if (cmd === "logs") {
+      go(`/apps/${arg || selectedId()}`);
+      return;
+    }
+    if (cmd === "deploy" && arg) {
+      const [id, image, port, containerPort, volume] = rest;
+      if (!id || !image) return "usage: deploy id image [host-port] [container-port] [volume]";
+      try {
+        const created = await api.deploy({
+          id,
+          name: id,
+          image,
+          port: Number(port) || 0,
+          container_port: Number(containerPort) || 0,
+          command: "",
+          volume: volume || "",
+        });
+        go(`/apps/${created.id}`);
+        return `deployed ${created.id}`;
+      } catch (err) {
+        return err instanceof Error ? err.message : "Deploy failed.";
+      }
+    }
+    if (cmd === "remove" || cmd === "rm") {
+      const id = arg || selectedId();
+      if (!id) return "No service selected.";
+      try {
+        await api.remove(id);
+        go("/apps");
+        return `removed ${id}`;
+      } catch (err) {
+        return err instanceof Error ? err.message : "Remove failed.";
+      }
+    }
+    if (cmd === "compose") {
+      go(`/apps/${arg || selectedId()}`);
+      return;
+    }
+    if (cmd === "pull") {
+      if (!arg) {
+        go("/images");
+        return;
+      }
+      try {
+        const result = await api.pull(arg);
+        await load();
+        return result.detail;
+      } catch (err) {
+        return err instanceof Error ? err.message : "Pull failed.";
+      }
+    }
+    if (cmd === "theme" && (arg === "light" || arg === "dark" || arg === "system")) {
+      applyTheme(arg);
+      return `theme ${arg}`;
+    }
+    if (cmd === "new") {
+      go("/website-builder");
+      return "Name the site and add it.";
+    }
+    if (cmd === "help") return "Press ? for keys.";
+    return `unknown ${cmd}`;
+  }
+
+  function panelKeys(event: KeyboardEvent, mode: Mode): boolean {
+    if (mode !== "normal" || inApp) return false;
+    if (event.key !== "s" && event.key !== "x" && event.key !== "r" && event.key !== "o") return false;
+    const id = selectedId();
+    if (!id || !services.some((item) => item.id === id)) return false;
+    event.preventDefault();
+    if (event.key === "o") {
+      const item = services.find((row) => row.id === id);
+      if (item?.path) go(item.path);
+      else go(`/apps/${id}`);
+      return true;
+    }
+    const action = event.key === "s" ? "start" : event.key === "x" ? "stop" : "restart";
+    void act(action, id);
+    return true;
+  }
+
+  async function deploy(event: Event) {
+    event.preventDefault();
+    try {
+      const created = await api.deploy({
+        id: deployId,
+        name: deployName || deployId,
+        image: deployImage,
+        port: Number(deployPort) || 0,
+        container_port: Number(deployContainerPort) || 0,
+        health: deployHealth,
+        command: deployCommand,
+        volume: deployVolume,
+      });
+      deployId = "";
+      go(`/apps/${created.id}`);
+    } catch (err) {
+      notice = err instanceof Error ? err.message : "Deploy failed.";
+    }
+  }
+
+  async function pull(event: Event) {
+    event.preventDefault();
+    try {
+      notice = (await api.pull(pullName)).detail;
+      pullName = "";
+      images = await api.images();
+    } catch (err) {
+      notice = err instanceof Error ? err.message : "Pull failed.";
+    }
   }
 
   onMount(() => {
     const saved = localStorage.getItem("theme");
     if (saved === "light" || saved === "dark" || saved === "system") applyTheme(saved);
     else applyTheme("system");
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const onScheme = () => {
-      if (theme === "system") applyTheme("system");
-    };
-    media.addEventListener("change", onScheme);
     const onPop = () => {
       path = location.pathname;
       void load();
     };
     window.addEventListener("popstate", onPop);
     void load();
+    const timer = window.setInterval(() => {
+      if (!inApp) void load();
+    }, 8000);
     return () => {
-      media.removeEventListener("change", onScheme);
       window.removeEventListener("popstate", onPop);
+      window.clearInterval(timer);
     };
   });
 </script>
 
-<a class="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:bg-background focus:px-2 focus:py-1" href="#content">Skip to content</a>
-<header class="border-b">
-  <div class="mx-auto flex w-[min(72rem,calc(100%-2rem))] flex-wrap items-baseline gap-2 py-3">
-    <a class="font-semibold no-underline" href="/" aria-current={path === "/" ? "page" : undefined} onclick={(event) => go("/", event)}>lesscloud</a>
-    {#if crumbs.length}
-      <nav class="flex flex-wrap items-baseline gap-2" aria-label="Where you are">
-        {#each crumbs as crumb}
-          <span class="text-muted-foreground" aria-hidden="true">/</span>
-          {#if crumb.href}
-            <a class="text-muted-foreground no-underline hover:text-foreground" href={crumb.href} onclick={(event) => go(crumb.href!, event)}>{crumb.name}</a>
-          {:else}
-            <span class="font-semibold" aria-current="page">{crumb.name}</span>
-          {/if}
-        {/each}
-      </nav>
-    {/if}
-    <div class="ml-auto flex gap-1" role="group" aria-label="Theme">
-      <Button variant={theme === "light" ? "secondary" : "ghost"} size="sm" aria-pressed={theme === "light"} onclick={() => applyTheme("light")}>Light</Button>
-      <Button variant={theme === "dark" ? "secondary" : "ghost"} size="sm" aria-pressed={theme === "dark"} onclick={() => applyTheme("dark")}>Dark</Button>
-      <Button variant={theme === "system" ? "secondary" : "ghost"} size="sm" aria-pressed={theme === "system"} onclick={() => applyTheme("system")}>System</Button>
-    </div>
-  </div>
-</header>
-
-<main id="content" class="mx-auto w-[min(72rem,calc(100%-2rem))] pb-16">
+<Shell brand="lesscloud" {path} {tags} status={barStatus} {commands} {go} {run} keys={panelKeys}>
   {#if license && !license.allowed}
-    <h1 class="mt-8 mb-4 text-xl font-semibold">License</h1>
+    <h1 class="mt-4 text-xl font-semibold">License</h1>
     <p class="text-sm text-muted-foreground">{license.detail}</p>
   {:else if error}
-    <h1 class="mt-8 mb-4 text-xl font-semibold">Instance</h1>
+    <h1 class="mt-4 text-xl font-semibold">Instance</h1>
     <p class="text-muted-foreground">{error}</p>
   {:else if missing}
-    <h1 class="mt-8 mb-4 text-xl font-semibold">Not found</h1>
+    <h1 class="mt-4 text-xl font-semibold">Not found</h1>
     <p class="text-muted-foreground">That page is not on this instance.</p>
   {:else if path.startsWith("/lessorg")}
     <Lessorg {path} {go} />
@@ -170,103 +359,107 @@
   {:else if path.startsWith("/grid-synth")}
     <GridSynth {path} {go} />
   {:else if path === "/" && overview}
-    <h1 class="mt-8 mb-2 text-xl font-semibold">Instance</h1>
-    <p class="mb-6 text-sm text-muted-foreground">{statusLine(overview.host)}</p>
-    <div class="grid gap-3">
-      <a class="block no-underline" href="/apps" onclick={(event) => go("/apps", event)}>
-        <Card.Root>
-          <Card.Header>
-            <Card.Title>Apps</Card.Title>
-            <Card.Description>{overview.running} of {overview.known} running</Card.Description>
-          </Card.Header>
-        </Card.Root>
-      </a>
-      <a class="block no-underline" href="/storage" onclick={(event) => go("/storage", event)}>
-        <Card.Root>
-          <Card.Header>
-            <Card.Title>Storage</Card.Title>
-            <Card.Description>{overview.mounts} {overview.mounts === 1 ? "mount" : "mounts"}{overview.host.disk ? ` · ${overview.host.disk_mount} ${overview.host.disk_pct}%` : ""}</Card.Description>
-          </Card.Header>
-        </Card.Root>
-      </a>
-      <a class="block no-underline" href="/network" onclick={(event) => go("/network", event)}>
-        <Card.Root>
-          <Card.Header>
-            <Card.Title>Network</Card.Title>
-            <Card.Description>{overview.interfaces} {overview.interfaces === 1 ? "interface" : "interfaces"}</Card.Description>
-          </Card.Header>
-        </Card.Root>
-      </a>
-    </div>
+    <h1 class="mt-2 mb-1 text-xl font-semibold">Instance</h1>
+    <p class="mb-4 text-sm text-muted-foreground">{engine?.detail}</p>
+    <button class="nav-row" data-nav data-id="apps" type="button" onclick={() => go("/apps")}>
+      <span>Apps</span><span class="text-muted-foreground">{overview.running} of {overview.known} running</span>
+    </button>
+    <button class="nav-row" data-nav type="button" onclick={() => go("/deploy")}>
+      <span>Deploy</span><span class="text-muted-foreground">image, port, volume, command</span>
+    </button>
+    <button class="nav-row" data-nav type="button" onclick={() => go("/storage")}>
+      <span>Storage</span><span class="text-muted-foreground">{overview.mounts} mounts{overview.host.disk ? ` · ${overview.host.disk_mount} ${overview.host.disk_pct}%` : ""}</span>
+    </button>
+    <button class="nav-row" data-nav type="button" onclick={() => go("/network")}>
+      <span>Network</span><span class="text-muted-foreground">{overview.interfaces} interfaces</span>
+    </button>
+    <button class="nav-row" data-nav type="button" onclick={() => go("/containers")}>
+      <span>Containers</span><span class="text-muted-foreground">{engine?.kind || "host"}</span>
+    </button>
+    <h2 class="mt-6 mb-2 text-sm font-semibold">Services</h2>
+    {#each services as item}
+      <button class="nav-row" data-nav data-id={item.id} type="button" onclick={() => go(`/apps/${item.id}`)}>
+        <span>{item.name}</span>
+        <span class="text-muted-foreground">{item.state} · {item.detail}</span>
+      </button>
+    {/each}
   {:else if path === "/apps"}
-    <h1 class="mt-8 mb-4 text-xl font-semibold">Apps</h1>
-    {#if apps.length}
-      <Table.Root>
-        <Table.Header>
-          <Table.Row>
-            <Table.Head>Name</Table.Head>
-            <Table.Head>State</Table.Head>
-            <Table.Head>Address</Table.Head>
-          </Table.Row>
-        </Table.Header>
-        <Table.Body>
-          {#each apps as item}
-            <Table.Row>
-              <Table.Cell><a href={item.url.startsWith("/") ? item.url : `/apps/${item.id}`} onclick={(event) => go(item.url.startsWith("/") ? item.url : `/apps/${item.id}`, event)}>{item.name}</a></Table.Cell>
-              <Table.Cell>{item.state}</Table.Cell>
-              <Table.Cell class="text-muted-foreground">{item.url}</Table.Cell>
-            </Table.Row>
-          {/each}
-        </Table.Body>
-      </Table.Root>
-    {:else}
-      <p class="text-muted-foreground">No apps are listed.</p>
-    {/if}
-  {:else if app}
-    <h1 class="mt-8 mb-4 text-xl font-semibold">{app.name}</h1>
-    <p class="text-sm"><a class="underline underline-offset-2" href={app.url} onclick={(event) => go(app!.url, event)}>Open {app.name}</a></p>
+    <h1 class="mt-2 mb-3 text-xl font-semibold">Apps</h1>
+    {#each services as item}
+      <button class="nav-row" data-nav data-id={item.id} type="button" onclick={() => go(`/apps/${item.id}`)}>
+        <span>{item.name}<span class="text-muted-foreground"> · {item.path || item.image}</span></span>
+        <span class="text-muted-foreground">{item.state} · {item.engine}</span>
+      </button>
+    {/each}
+  {:else if service}
+    <h1 class="mt-2 mb-1 text-xl font-semibold">{service.name}</h1>
+    <p class="mb-3 text-sm text-muted-foreground">{service.state} · {service.detail} · {service.engine} · {service.container}</p>
+    {#if notice}<p class="mb-3 text-sm">{notice}</p>{/if}
+    <div class="mb-4 flex flex-wrap gap-3 text-sm">
+      {#if service.path}<button class="underline" data-nav type="button" onclick={() => go(service!.path)}>Open</button>{/if}
+      <button class="underline" data-nav type="button" onclick={() => void act("start", service!.id)}>Start</button>
+      <button class="underline" data-nav type="button" onclick={() => void act("stop", service!.id)}>Stop</button>
+      <button class="underline" data-nav type="button" onclick={() => void act("restart", service!.id)}>Restart</button>
+      {#if !service.catalog}
+        <button class="underline" data-nav type="button" onclick={() => void run(`remove ${service!.id}`)}>Remove</button>
+      {/if}
+    </div>
+    <p class="text-sm">Image {service.image}</p>
+    <p class="text-sm">Command {service.command.join(" ") || "image default"}</p>
+    <p class="text-sm">Ports {service.ports.map((port) => `${port.host}:${port.container}`).join(", ") || "none"}</p>
+    <p class="mb-3 text-sm">Volumes {service.volumes.map((volume) => `${volume.name}:${volume.target}`).join(", ") || "none"}</p>
+    <h2 class="mb-2 text-sm font-semibold">Logs</h2>
+    <pre class="overflow-auto border p-3 font-mono text-xs whitespace-pre-wrap">{logs || "No logs yet."}</pre>
+    <h2 class="mt-4 mb-2 text-sm font-semibold">compose.yaml</h2>
+    <pre class="overflow-auto border p-3 font-mono text-xs whitespace-pre-wrap">{compose || "No compose file."}</pre>
+    <p class="mt-3 text-sm text-muted-foreground">s start · x stop · r restart · o open</p>
+  {:else if path === "/deploy"}
+    <h1 class="mt-2 mb-2 text-xl font-semibold">Deploy</h1>
+    <p class="mb-4 max-w-[66ch] text-sm text-muted-foreground">Create a service from an image. On a Docker host the panel creates the container, publishes the port, and mounts the volume. Without Docker it supervises the command as a process.</p>
+    <form class="grid max-w-xl gap-2 text-sm" onsubmit={deploy}>
+      <label>Id <input class="mt-1 w-full border bg-transparent px-2 py-1" bind:value={deployId} required /></label>
+      <label>Name <input class="mt-1 w-full border bg-transparent px-2 py-1" bind:value={deployName} /></label>
+      <label>Image <input class="mt-1 w-full border bg-transparent px-2 py-1" bind:value={deployImage} placeholder="lesscloud-panel:latest" /></label>
+      <label>Host port <input class="mt-1 w-full border bg-transparent px-2 py-1" bind:value={deployPort} placeholder="9200" /></label>
+      <label>Container port <input class="mt-1 w-full border bg-transparent px-2 py-1" bind:value={deployContainerPort} placeholder="8080" /></label>
+      <label>Health path <input class="mt-1 w-full border bg-transparent px-2 py-1" bind:value={deployHealth} placeholder="/up" /></label>
+      <label>Command <input class="mt-1 w-full border bg-transparent px-2 py-1" bind:value={deployCommand} placeholder="panel --service lessorg" /></label>
+      <label>Volume <input class="mt-1 w-full border bg-transparent px-2 py-1" bind:value={deployVolume} placeholder="service-data" /></label>
+      <div><button class="border px-2 py-1" type="submit">Deploy</button></div>
+    </form>
+    {#if notice}<p class="mt-3 text-sm">{notice}</p>{/if}
   {:else if path === "/storage"}
-    <h1 class="mt-8 mb-2 text-xl font-semibold">Storage</h1>
-    <p class="mb-6 max-w-[66ch] text-sm text-muted-foreground">Mounted filesystems on this machine. Kernel and container runtime mounts are left out.</p>
-    <Table.Root>
-      <Table.Header>
-        <Table.Row>
-          <Table.Head>Mount</Table.Head>
-          <Table.Head>Type</Table.Head>
-          <Table.Head>Used</Table.Head>
-          <Table.Head>Size</Table.Head>
-        </Table.Row>
-      </Table.Header>
-      <Table.Body>
-        {#each mounts as mount}
-          <Table.Row>
-            <Table.Cell>{mount.path}</Table.Cell>
-            <Table.Cell>{mount.fstype}</Table.Cell>
-            <Table.Cell>{mount.used} · {mount.used_pct}%</Table.Cell>
-            <Table.Cell>{mount.size}</Table.Cell>
-          </Table.Row>
-        {/each}
-      </Table.Body>
-    </Table.Root>
+    <h1 class="mt-2 mb-3 text-xl font-semibold">Storage</h1>
+    {#each mounts as mount}
+      <button class="nav-row" data-nav type="button"><span>{mount.path}</span><span class="text-muted-foreground">{mount.fstype} · {mount.used} / {mount.size}</span></button>
+    {/each}
   {:else if path === "/network"}
-    <h1 class="mt-8 mb-2 text-xl font-semibold">Network</h1>
-    <Table.Root>
-      <Table.Header>
-        <Table.Row>
-          <Table.Head>Interface</Table.Head>
-          <Table.Head>State</Table.Head>
-          <Table.Head>Addresses</Table.Head>
-        </Table.Row>
-      </Table.Header>
-      <Table.Body>
-        {#each interfaces as iface}
-          <Table.Row>
-            <Table.Cell>{iface.name}</Table.Cell>
-            <Table.Cell>{iface.state}</Table.Cell>
-            <Table.Cell class="text-muted-foreground">{iface.addresses}</Table.Cell>
-          </Table.Row>
-        {/each}
-      </Table.Body>
-    </Table.Root>
+    <h1 class="mt-2 mb-3 text-xl font-semibold">Network</h1>
+    {#each interfaces as iface}
+      <button class="nav-row" data-nav type="button"><span>{iface.name}</span><span class="text-muted-foreground">{iface.state} · {iface.addresses}</span></button>
+    {/each}
+  {:else if path === "/containers"}
+    <h1 class="mt-2 mb-3 text-xl font-semibold">Containers</h1>
+    <p class="mb-3 text-sm"><a href="/images" onclick={(event) => go("/images", event)}>Images</a> · <a href="/volumes" onclick={(event) => go("/volumes", event)}>Volumes</a></p>
+    {#each containers as item}
+      <button class="nav-row" data-nav data-id={item.name} type="button"><span>{item.name}</span><span class="text-muted-foreground">{item.state} · {item.image} · {item.ports}</span></button>
+    {/each}
+  {:else if path === "/images"}
+    <h1 class="mt-2 mb-3 text-xl font-semibold">Images</h1>
+    <form class="mb-4 flex gap-2 text-sm" onsubmit={pull}>
+      <input class="border bg-transparent px-2 py-1" bind:value={pullName} placeholder="image:tag" aria-label="Image" />
+      <button class="border px-2 py-1" type="submit">Pull</button>
+    </form>
+    {#if notice}<p class="mb-3 text-sm">{notice}</p>{/if}
+    {#each images as item}
+      <button class="nav-row" data-nav type="button"><span>{item.tags}</span><span class="text-muted-foreground">{item.id} · {item.size}</span></button>
+    {:else}
+      <p class="text-sm text-muted-foreground">{engine?.kind === "docker" ? "No images." : "Images appear when the Docker engine is available."}</p>
+    {/each}
+  {:else if path === "/volumes"}
+    <h1 class="mt-2 mb-3 text-xl font-semibold">Volumes</h1>
+    {#each volumes as item}
+      <button class="nav-row" data-nav type="button"><span>{item.name}</span><span class="text-muted-foreground">{item.driver} · {item.mount}</span></button>
+    {/each}
   {/if}
-</main>
+</Shell>
