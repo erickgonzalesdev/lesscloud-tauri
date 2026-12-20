@@ -1,0 +1,8 @@
+[workspace]
+members = ["crates/core", "crates/panel", "src-tauri"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "FCL-1.0-ALv2"

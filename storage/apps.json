@@ -1,0 +1,6 @@
+[
+  {"id": "lessweb", "name": "lessweb", "url": "http://127.0.0.1:8000", "health": "/up"},
+  {"id": "lessorg", "name": "lessorg", "url": "http://127.0.0.1:8001", "health": "/up"},
+  {"id": "website-builder", "name": "Northline", "url": "http://127.0.0.1:8002", "health": "/up"},
+  {"id": "micro-cloud", "name": "micro-cloud", "url": "http://127.0.0.1:8090", "health": "/"}
+]

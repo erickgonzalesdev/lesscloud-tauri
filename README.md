@@ -2,44 +2,38 @@
 
 **Cloud OS** — Rust + Tauri 2 + Svelte 5 rewrite of the cohesive minimal web/cloud suite and management panel.
 
-Based on the [tauri2-svelte5-shadcn](https://github.com/alysonhower/tauri2-svelte5-shadcn) boilerplate.
+The panel is the system shell. The web surface is primary. The native window is optional.
 
-## What this is
+## Run the panel
 
-The panel and suite for a self-hosted Cloud OS. It is the system shell for an instance: a suckless, dwm/vim-like launcher that also provides TrueNAS / Coolify / Railway-style system management and deployment for the apps that run on it.
+```
+npm install
+npm run build
+cargo run -p panel
+```
 
-Same apps can run locally (via the companion desktop shell) or on the instance (managed by this panel). The backend logic is shared; only the process lifetime and data location change.
+Open http://127.0.0.1:8080. `/` is the instance directory: Apps, Storage, and Network. The header is that path and the only menu.
 
-## Stack
+For UI work, run the panel and Vite together:
 
-- [Tauri 2](https://tauri.app/) — native shell (optional for the panel; the web surface is primary)
-- [Svelte 5](https://svelte.dev/) — UI
-- [shadcn-svelte](https://next.shadcn-svelte.com/) — components (adapted to the suckless aesthetic)
-- Rust — core logic, storage, deploy, system management
-- Embedded SQLite (PocketBase-style) for app data
+```
+cargo run -p panel
+npm run dev
+```
 
-## Licensing
+Apps come from `storage/apps.json`, or `APPS_FILE`. Each entry is observed with a short GET to its health path. Storage and network are read from this machine.
 
-Fair Core License (FCL) enforced via [Keygen](https://keygen.sh/).
+```
+npm test
+```
 
-- Production builds require a valid license key.
-- Development and local experimentation bypass licensing by default (environment flag or build feature) so you can test freely without managing keys.
-- The licensing path is fully wired and can be enabled or tested at any time.
+## License check
 
-## Panel responsibilities
-
-- Instance overview (CPU, memory, disk, network, uptime, health)
-- App launcher / services list with start/stop/restart and logs
-- Storage (volumes, snapshots, simple backups)
-- Networking (interfaces, reverse-proxy, domain/TLS)
-- Identity (users, groups, shared auth)
-- Deploy surface for suite apps (Git → env → volume → domain → health check → logs)
-- Path-as-address navigation; header is the only menu
+Development builds bypass the license check. Set `LESSCLOUD_LICENSE_ENFORCE=1` to require `LESSCLOUD_LICENSE_KEY` and `KEYGEN_ACCOUNT_ID`. Release builds enforce the check unless `LESSCLOUD_DEV=1`.
 
 ## Related
 
-- Original vision: [lesscloud](https://github.com/erickgonzalesdev/lesscloud)
+- Original panel: [lesscloud](https://github.com/erickgonzalesdev/lesscloud)
 - Desktop companion: [suite-tauri](https://github.com/erickgonzalesdev/suite-tauri)
-- Template: [tauri2-svelte5-shadcn](https://github.com/alysonhower/tauri2-svelte5-shadcn)
 
-See `CONTEXT.md` for the full architectural and design context.
+See `CONTEXT.md` for the architectural and design context.

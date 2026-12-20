@@ -1,0 +1,97 @@
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use lesscloud_core::license::Status;
+use panel::{router, AppState};
+use tower::ServiceExt;
+
+fn state() -> AppState {
+    AppState {
+        license: Status {
+            enforced: false,
+            allowed: true,
+            mode: "development".into(),
+            detail: "bypass".into(),
+        },
+        dist: std::path::PathBuf::from("dist"),
+    }
+}
+
+async fn get(path: &str) -> (StatusCode, String) {
+    let response = router(state())
+        .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+#[tokio::test]
+async fn health_and_host_pages() {
+    let (status, body) = get("/up").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, "ok");
+
+    let (status, body) = get("/api/overview").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("hostname"));
+    assert!(body.contains("known"));
+
+    let (status, body) = get("/api/storage").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("\"path\":\"/\"") || body.contains("\"path\": \"/\""));
+
+    let (status, body) = get("/api/network").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("lo"));
+}
+
+#[tokio::test]
+async fn client_routes_serve_the_app_shell() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("index.html"), "<html>lesscloud</html>").unwrap();
+    std::fs::create_dir(dir.path().join("assets")).unwrap();
+    std::fs::write(dir.path().join("assets/app.js"), "console.log(1)").unwrap();
+    let mut state = state();
+    state.dist = dir.path().to_path_buf();
+
+    let page = panel::router(state.clone())
+        .oneshot(Request::builder().uri("/apps").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(page.into_body(), 1024).await.unwrap();
+    assert!(String::from_utf8_lossy(&bytes).contains("lesscloud"));
+
+    let asset = panel::router(state)
+        .oneshot(
+            Request::builder()
+                .uri("/assets/app.js")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(asset.status(), StatusCode::OK);
+    assert_eq!(
+        asset.headers().get("content-type").unwrap(),
+        "text/javascript; charset=utf-8"
+    );
+}
+
+#[tokio::test]
+async fn missing_app_is_not_found() {
+    let (status, body) = get("/api/apps/Not_Valid").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(!body.contains("<html"));
+    let (status, body) = get("/api/apps/missing").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(!body.contains("<html"));
+
+    let (status, body) = get("/api/apps/lessweb").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("lessweb"));
+    assert!(!body.contains("<html"));
+}
