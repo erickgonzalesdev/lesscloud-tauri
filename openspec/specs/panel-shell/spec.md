@@ -1,17 +1,17 @@
-# Spec Delta
+# panel-shell Specification
 
 ## Purpose
 
 Gives the panel one keyboard-first shell: a path is the page address, the bar is the only menu, and vim-style keys move, hint, and run commands.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: A path is the page address
-The system SHALL treat the URL path as the current page. The bar SHALL show the brand, the path, numbered destinations, host status, and the clock. Client paths SHALL serve the app shell. A path the panel does not know SHALL show that the page is not on this instance.
+The system SHALL treat the URL path as the current page. The top bar SHALL show the brand, numbered destinations, host status, and the clock. The status line SHALL show the current path. Client paths SHALL serve the app shell. A path the panel does not know SHALL show that the page is not on this instance.
 
 #### Scenario: Open a known path
 - **WHEN** a person opens `/storage`
-- **THEN** the panel shows the storage page and the bar shows that path
+- **THEN** the panel shows the storage page and the status line shows that path
 
 #### Scenario: Unknown path
 - **WHEN** a person opens a path the panel does not define

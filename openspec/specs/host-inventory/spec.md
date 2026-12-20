@@ -1,13 +1,13 @@
-# Spec Delta
+# host-inventory Specification
 
 ## Purpose
 
 Shows the machine the panel is running on: overview counts, mounts, network interfaces, containers, images, and volumes.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: The instance page summarizes the host
-The system SHALL show how many services are running, how many are known, how many mounts and interfaces exist, and a short host status. The overview SHALL include the hostname. The panel SHALL refresh host and service status while the person is outside an app.
+The system SHALL show how many services are running, how many are known, and how many mounts and interfaces exist. The status line SHALL include the hostname. The panel SHALL refresh host and service status while the person is outside an app.
 
 #### Scenario: Overview loads
 - **WHEN** a licensed person opens the instance page
