@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { Button } from "$lib/components/ui/button/index.js";
+  import * as Card from "$lib/components/ui/card/index.js";
+  import * as Table from "$lib/components/ui/table/index.js";
   import { api, statusLine, type AppStatus, type License, type Mount, type NetInterface, type Overview } from "./lib/api";
 
   type Crumb = { name: string; href?: string };
@@ -43,8 +46,8 @@
   function applyTheme(next: Theme) {
     theme = next;
     localStorage.setItem("theme", next);
-    if (next === "system") delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = next;
+    const dark = next === "dark" || (next === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.classList.toggle("dark", dark);
   }
 
   function go(href: string, event?: MouseEvent) {
@@ -85,6 +88,12 @@
   onMount(() => {
     const saved = localStorage.getItem("theme");
     if (saved === "light" || saved === "dark" || saved === "system") applyTheme(saved);
+    else applyTheme("system");
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onScheme = () => {
+      if (theme === "system") applyTheme("system");
+    };
+    media.addEventListener("change", onScheme);
     const onPop = () => {
       path = location.pathname;
       void load();
@@ -95,137 +104,161 @@
       if (path === "/" || path === "/apps" || path.startsWith("/apps/")) void load();
     }, 8000);
     return () => {
+      media.removeEventListener("change", onScheme);
       window.removeEventListener("popstate", onPop);
       window.clearInterval(timer);
     };
   });
 </script>
 
-<a class="skip" href="#content">Skip to content</a>
-<header class="site">
-  <div class="wrap bar">
-    <a class="wordmark" href="/" aria-current={path === "/" ? "page" : undefined} onclick={(event) => go("/", event)}>lesscloud</a>
+<a class="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:bg-background focus:px-2 focus:py-1" href="#content">Skip to content</a>
+<header class="border-b">
+  <div class="mx-auto flex w-[min(46rem,calc(100%-2rem))] flex-wrap items-baseline gap-2 py-3">
+    <a class="font-semibold no-underline" href="/" aria-current={path === "/" ? "page" : undefined} onclick={(event) => go("/", event)}>lesscloud</a>
     {#if crumbs.length}
-      <nav class="path" aria-label="Where you are">
+      <nav class="flex flex-wrap items-baseline gap-2" aria-label="Where you are">
         {#each crumbs as crumb}
-          <span class="sep" aria-hidden="true">/</span>
+          <span class="text-muted-foreground" aria-hidden="true">/</span>
           {#if crumb.href}
-            <a href={crumb.href} onclick={(event) => go(crumb.href!, event)}>{crumb.name}</a>
+            <a class="text-muted-foreground no-underline hover:text-foreground" href={crumb.href} onclick={(event) => go(crumb.href!, event)}>{crumb.name}</a>
           {:else}
-            <span aria-current="page">{crumb.name}</span>
+            <span class="font-semibold" aria-current="page">{crumb.name}</span>
           {/if}
         {/each}
       </nav>
     {/if}
-    <div class="tools theme">
-      <div class="theme-set" role="group" aria-label="Theme">
-        <button type="button" aria-pressed={theme === "light"} onclick={() => applyTheme("light")}>Light</button>
-        <button type="button" aria-pressed={theme === "dark"} onclick={() => applyTheme("dark")}>Dark</button>
-        <button type="button" aria-pressed={theme === "system"} onclick={() => applyTheme("system")}>System</button>
-      </div>
+    <div class="ml-auto flex gap-1" role="group" aria-label="Theme">
+      <Button variant={theme === "light" ? "secondary" : "ghost"} size="sm" aria-pressed={theme === "light"} onclick={() => applyTheme("light")}>Light</Button>
+      <Button variant={theme === "dark" ? "secondary" : "ghost"} size="sm" aria-pressed={theme === "dark"} onclick={() => applyTheme("dark")}>Dark</Button>
+      <Button variant={theme === "system" ? "secondary" : "ghost"} size="sm" aria-pressed={theme === "system"} onclick={() => applyTheme("system")}>System</Button>
     </div>
   </div>
 </header>
 
-<main id="content" class="wrap">
+<main id="content" class="mx-auto w-[min(46rem,calc(100%-2rem))] pb-16">
   {#if license && !license.allowed}
-    <h1>License</h1>
-    <p class="lead">{license.detail}</p>
+    <h1 class="mt-8 mb-4 text-xl font-semibold">License</h1>
+    <p class="text-sm text-muted-foreground">{license.detail}</p>
   {:else if error}
-    <h1>Instance</h1>
-    <p class="empty">{error}</p>
+    <h1 class="mt-8 mb-4 text-xl font-semibold">Instance</h1>
+    <p class="text-muted-foreground">{error}</p>
   {:else if missing}
-    <h1>Not found</h1>
-    <p class="empty">That page is not on this instance.</p>
+    <h1 class="mt-8 mb-4 text-xl font-semibold">Not found</h1>
+    <p class="text-muted-foreground">That page is not on this instance.</p>
   {:else if path === "/" && overview}
-    <h1>Instance</h1>
-    <p class="meta">{statusLine(overview.host)}</p>
-    <ul class="index">
-      <li>
-        <a href="/apps" onclick={(event) => go("/apps", event)}>Apps</a>
-        <span class="meta">{overview.running} of {overview.known} running</span>
-      </li>
-      <li>
-        <a href="/storage" onclick={(event) => go("/storage", event)}>Storage</a>
-        <span class="meta">{overview.mounts} {overview.mounts === 1 ? "mount" : "mounts"}{overview.host.disk ? ` · ${overview.host.disk_mount} ${overview.host.disk_pct}%` : ""}</span>
-      </li>
-      <li>
-        <a href="/network" onclick={(event) => go("/network", event)}>Network</a>
-        <span class="meta">{overview.interfaces} {overview.interfaces === 1 ? "interface" : "interfaces"}</span>
-      </li>
-    </ul>
+    <h1 class="mt-8 mb-2 text-xl font-semibold">Instance</h1>
+    <p class="mb-6 text-sm text-muted-foreground">{statusLine(overview.host)}</p>
+    <div class="grid gap-3">
+      <a class="block no-underline" href="/apps" onclick={(event) => go("/apps", event)}>
+        <Card.Root class="rounded-none shadow-none">
+          <Card.Header>
+            <Card.Title>Apps</Card.Title>
+            <Card.Description>{overview.running} of {overview.known} running</Card.Description>
+          </Card.Header>
+        </Card.Root>
+      </a>
+      <a class="block no-underline" href="/storage" onclick={(event) => go("/storage", event)}>
+        <Card.Root class="rounded-none shadow-none">
+          <Card.Header>
+            <Card.Title>Storage</Card.Title>
+            <Card.Description>{overview.mounts} {overview.mounts === 1 ? "mount" : "mounts"}{overview.host.disk ? ` · ${overview.host.disk_mount} ${overview.host.disk_pct}%` : ""}</Card.Description>
+          </Card.Header>
+        </Card.Root>
+      </a>
+      <a class="block no-underline" href="/network" onclick={(event) => go("/network", event)}>
+        <Card.Root class="rounded-none shadow-none">
+          <Card.Header>
+            <Card.Title>Network</Card.Title>
+            <Card.Description>{overview.interfaces} {overview.interfaces === 1 ? "interface" : "interfaces"}</Card.Description>
+          </Card.Header>
+        </Card.Root>
+      </a>
+    </div>
   {:else if path === "/apps"}
-    <h1>Apps</h1>
+    <h1 class="mt-8 mb-4 text-xl font-semibold">Apps</h1>
     {#if apps.length}
-      <table>
-        <thead>
-          <tr><th>Name</th><th>State</th><th>Address</th></tr>
-        </thead>
-        <tbody>
+      <Table.Root>
+        <Table.Header>
+          <Table.Row>
+            <Table.Head>Name</Table.Head>
+            <Table.Head>State</Table.Head>
+            <Table.Head>Address</Table.Head>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body>
           {#each apps as item}
-            <tr>
-              <td><a href={`/apps/${item.id}`} onclick={(event) => go(`/apps/${item.id}`, event)}>{item.name}</a></td>
-              <td>{item.state}</td>
-              <td class="meta">{item.url}</td>
-            </tr>
+            <Table.Row>
+              <Table.Cell><a href={`/apps/${item.id}`} onclick={(event) => go(`/apps/${item.id}`, event)}>{item.name}</a></Table.Cell>
+              <Table.Cell>{item.state}</Table.Cell>
+              <Table.Cell class="text-muted-foreground">{item.url}</Table.Cell>
+            </Table.Row>
           {/each}
-        </tbody>
-      </table>
+        </Table.Body>
+      </Table.Root>
     {:else}
-      <p class="empty">No apps are listed.</p>
+      <p class="text-muted-foreground">No apps are listed.</p>
     {/if}
   {:else if app}
-    <h1>{app.name}</h1>
-    <dl class="facts">
-      <dt>State</dt>
+    <h1 class="mt-8 mb-4 text-xl font-semibold">{app.name}</h1>
+    <dl class="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
+      <dt class="text-muted-foreground">State</dt>
       <dd>{app.state}{app.detail ? ` · ${app.detail}` : ""}</dd>
-      <dt>Address</dt>
-      <dd><a href={app.url}>{app.url}</a></dd>
-      <dt>Health</dt>
+      <dt class="text-muted-foreground">Address</dt>
+      <dd><a class="underline underline-offset-2" href={app.url}>{app.url}</a></dd>
+      <dt class="text-muted-foreground">Health</dt>
       <dd>{app.check}</dd>
     </dl>
   {:else if path === "/storage"}
-    <h1>Storage</h1>
-    <p class="lead">Mounted filesystems on this machine. Kernel and container runtime mounts are left out.</p>
+    <h1 class="mt-8 mb-2 text-xl font-semibold">Storage</h1>
+    <p class="mb-6 max-w-[66ch] text-sm text-muted-foreground">Mounted filesystems on this machine. Kernel and container runtime mounts are left out.</p>
     {#if mounts.length}
-      <table>
-        <thead>
-          <tr><th>Mount</th><th>Type</th><th>Used</th><th>Size</th></tr>
-        </thead>
-        <tbody>
+      <Table.Root>
+        <Table.Header>
+          <Table.Row>
+            <Table.Head>Mount</Table.Head>
+            <Table.Head>Type</Table.Head>
+            <Table.Head>Used</Table.Head>
+            <Table.Head>Size</Table.Head>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body>
           {#each mounts as mount}
-            <tr>
-              <td>{mount.path}</td>
-              <td>{mount.fstype}</td>
-              <td>{mount.used} · {mount.used_pct}%</td>
-              <td>{mount.size}</td>
-            </tr>
+            <Table.Row>
+              <Table.Cell>{mount.path}</Table.Cell>
+              <Table.Cell>{mount.fstype}</Table.Cell>
+              <Table.Cell>{mount.used} · {mount.used_pct}%</Table.Cell>
+              <Table.Cell>{mount.size}</Table.Cell>
+            </Table.Row>
           {/each}
-        </tbody>
-      </table>
+        </Table.Body>
+      </Table.Root>
     {:else}
-      <p class="empty">No mounts could be read.</p>
+      <p class="text-muted-foreground">No mounts could be read.</p>
     {/if}
   {:else if path === "/network"}
-    <h1>Network</h1>
-    <p class="lead">Interfaces on this machine.</p>
+    <h1 class="mt-8 mb-2 text-xl font-semibold">Network</h1>
+    <p class="mb-6 text-sm text-muted-foreground">Interfaces on this machine.</p>
     {#if interfaces.length}
-      <table>
-        <thead>
-          <tr><th>Interface</th><th>State</th><th>Addresses</th></tr>
-        </thead>
-        <tbody>
+      <Table.Root>
+        <Table.Header>
+          <Table.Row>
+            <Table.Head>Interface</Table.Head>
+            <Table.Head>State</Table.Head>
+            <Table.Head>Addresses</Table.Head>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body>
           {#each interfaces as iface}
-            <tr>
-              <td>{iface.name}</td>
-              <td>{iface.state}</td>
-              <td class="meta">{iface.addresses}</td>
-            </tr>
+            <Table.Row>
+              <Table.Cell>{iface.name}</Table.Cell>
+              <Table.Cell>{iface.state}</Table.Cell>
+              <Table.Cell class="text-muted-foreground">{iface.addresses}</Table.Cell>
+            </Table.Row>
           {/each}
-        </tbody>
-      </table>
+        </Table.Body>
+      </Table.Root>
     {:else}
-      <p class="empty">No interfaces could be read.</p>
+      <p class="text-muted-foreground">No interfaces could be read.</p>
     {/if}
   {/if}
 </main>

@@ -2,7 +2,7 @@ FROM node:22.24.0-bookworm AS web
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci
-COPY index.html vite.config.ts svelte.config.js tsconfig.json ./
+COPY index.html vite.config.ts svelte.config.js tsconfig.json components.json ./
 COPY public ./public
 COPY src ./src
 RUN npm run build
