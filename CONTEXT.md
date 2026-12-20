@@ -25,6 +25,14 @@ Based on [tauri2-svelte5-shadcn](https://github.com/alysonhower/tauri2-svelte5-s
 - Rust for core logic, storage, deploy, and system management
 - Embedded SQLite for app data (PocketBase-style single-process model where possible)
 
+## Licensing
+
+Fair Core License (FCL) enforced via Keygen.
+
+- Production and released builds check a license key against Keygen.
+- Development, local testing, and experimentation bypass the check by default (via an environment variable, compile-time feature flag, or explicit `--dev` mode). This lets you work without managing keys until you are ready.
+- The licensing integration is built in from the start so it can be enabled, tested, or switched on at any time without further architectural changes.
+
 ## Philosophy (non-negotiable)
 
 1. Justification — every pixel, process, and dependency must earn its place.
