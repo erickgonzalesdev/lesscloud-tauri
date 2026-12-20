@@ -18,6 +18,14 @@ Same apps can run locally (via the companion desktop shell) or on the instance (
 - Rust — core logic, storage, deploy, system management
 - Embedded SQLite (PocketBase-style) for app data
 
+## Licensing
+
+Fair Core License (FCL) enforced via [Keygen](https://keygen.sh/).
+
+- Production builds require a valid license key.
+- Development and local experimentation bypass licensing by default (environment flag or build feature) so you can test freely without managing keys.
+- The licensing path is fully wired and can be enabled or tested at any time.
+
 ## Panel responsibilities
 
 - Instance overview (CPU, memory, disk, network, uptime, health)
