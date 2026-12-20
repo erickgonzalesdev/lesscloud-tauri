@@ -21,7 +21,7 @@ Based on [tauri2-svelte5-shadcn](https://github.com/alysonhower/tauri2-svelte5-s
 
 - Tauri 2 for the optional native shell
 - Svelte 5 for the UI
-- shadcn-svelte components, adapted to the suckless aesthetic (restrained palette, typographic hierarchy, no decoration that does not earn its place)
+- shadcn-svelte components, preset `buFzo9A`, Geist fonts, and Geist colors. No icons unless a control cannot be named in text.
 - Rust for core logic, storage, deploy, and system management
 - Embedded SQLite for app data (PocketBase-style single-process model where possible)
 

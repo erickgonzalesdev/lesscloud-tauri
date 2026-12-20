@@ -24,5 +24,6 @@ COPY --from=web /src/dist ./dist
 COPY storage ./storage
 ENV PANEL_DIST=/app/dist
 ENV APPS_FILE=/app/storage/apps.json
+ENV LESSCLOUD_DATA=/app/storage/data
 EXPOSE 8080
 CMD ["panel"]

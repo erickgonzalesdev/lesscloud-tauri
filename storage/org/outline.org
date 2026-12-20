@@ -1,0 +1,47 @@
+* The outline is the interface :navigation:
+:PROPERTIES:
+:CUSTOM_ID: outline
+:END:
+
+lessorg is a wiki you move through by expanding, collapsing, and zooming. The headings in these files are the map.
+
+** Expand and collapse :navigation:
+:PROPERTIES:
+:CUSTOM_ID: expand
+:END:
+
+A plus beside a heading opens its children. Minus closes them. The rest of the outline stays as you left it.
+
+The top two levels start open, so the shape is on the page. A closed heading shows how many children it has. The line on the left is depth.
+
+*** A closed heading :navigation:
+:PROPERTIES:
+:CUSTOM_ID: closed
+:END:
+
+This one starts closed. The number beside it is the child under it.
+
+**** One step further :navigation:
+:PROPERTIES:
+:CUSTOM_ID: further
+:END:
+
+Open the heading above to reach this one.
+
+** Zoom :navigation:
+:PROPERTIES:
+:CUSTOM_ID: zoom
+:END:
+
+Zoom makes one heading the root. Ancestors stay in the path. Pick one to climb back out.
+
+The keyboard walks the same tree. =j= and =k= move, =l= steps into a child, =h= steps back, Enter zooms, and =/= filters. The tree above is the branch you are on. The headings beside it are where you can go.
+
+** Search keeps the path :navigation:
+:PROPERTIES:
+:CUSTOM_ID: search
+:END:
+
+Filter from the field. A match stays under its parents, so you can see where it lives.
+
+Try a word from the reading notes.

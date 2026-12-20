@@ -1,10 +1,15 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use lesscloud_core::license::Status;
+use lesscloud_core::workshop::Workshop;
 use panel::{router, AppState};
+use std::sync::Arc;
 use tower::ServiceExt;
 
 fn state() -> AppState {
+    let dir = tempfile::tempdir().unwrap();
+    let workshop = Workshop::open(dir.path().to_path_buf(), None).unwrap();
+    std::mem::forget(dir);
     AppState {
         license: Status {
             enforced: false,
@@ -13,6 +18,7 @@ fn state() -> AppState {
             detail: "bypass".into(),
         },
         dist: std::path::PathBuf::from("dist"),
+        workshop: Arc::new(workshop),
     }
 }
 
@@ -90,8 +96,8 @@ async fn missing_app_is_not_found() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(!body.contains("<html"));
 
-    let (status, body) = get("/api/apps/lessweb").await;
+    let (status, body) = get("/api/apps/lessorg").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("lessweb"));
+    assert!(body.contains("lessorg"));
     assert!(!body.contains("<html"));
 }

@@ -1,6 +1,6 @@
 # lesscloud-tauri
 
-**Cloud OS** — Rust + Tauri 2 + Svelte 5 rewrite of the cohesive minimal web/cloud suite and management panel. The interface is built on [tauri2-svelte5-shadcn](https://github.com/alysonhower/tauri2-svelte5-shadcn), with shadcn-svelte components and a square, restrained palette.
+**Cloud OS** — Rust + Tauri 2 + Svelte 5 rewrite of the cohesive minimal web/cloud suite and management panel. The interface is plain shadcn-svelte from [tauri2-svelte5-shadcn](https://github.com/alysonhower/tauri2-svelte5-shadcn), preset `buFzo9A`, in Geist type and Geist colors. Radius stays square.
 
 The panel is the system shell. The web surface is primary. The native window is optional.
 
@@ -21,7 +21,7 @@ cargo run -p panel
 npm run dev
 ```
 
-Apps come from `storage/apps.json`, or `APPS_FILE`. Each entry is observed with a short GET to its health path. Storage and network are read from this machine.
+The panel hosts the first suite apps: lessorg, Northline, trainer, and grid-synth. They are listed in `storage/apps.json`. App data lives in `storage/data`, or `LESSCLOUD_DATA`. Storage and network are read from this machine.
 
 ```
 npm test

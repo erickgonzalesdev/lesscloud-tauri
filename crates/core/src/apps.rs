@@ -23,15 +23,10 @@ pub struct Status {
 
 fn defaults() -> Vec<App> {
     vec![
-        app("lessweb", "lessweb", "http://127.0.0.1:8000", "/up"),
-        app("lessorg", "lessorg", "http://127.0.0.1:8001", "/up"),
-        app(
-            "website-builder",
-            "Northline",
-            "http://127.0.0.1:8002",
-            "/up",
-        ),
-        app("micro-cloud", "micro-cloud", "http://127.0.0.1:8090", "/"),
+        app("lessorg", "lessorg", "/lessorg", "/lessorg"),
+        app("website-builder", "Northline", "/website-builder", "/website-builder"),
+        app("trainer", "trainer", "/trainer", "/trainer"),
+        app("grid-synth", "grid-synth", "/grid-synth", "/grid-synth"),
     ]
 }
 
@@ -92,6 +87,17 @@ pub async fn probe_all() -> Vec<Status> {
 }
 
 pub async fn probe(item: &App) -> Status {
+    if item.url.starts_with('/') {
+        return Status {
+            id: item.id.clone(),
+            name: item.name.clone(),
+            url: item.url.clone(),
+            health: item.health.clone(),
+            state: "running".to_string(),
+            detail: "hosted".to_string(),
+            check: item.url.clone(),
+        };
+    }
     let check = health_url(item);
     let mut status = Status {
         id: item.id.clone(),
