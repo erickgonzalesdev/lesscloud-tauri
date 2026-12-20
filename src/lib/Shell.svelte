@@ -46,10 +46,18 @@
   let pending = $state("");
   let appMode = $state("");
   let completion = $state(0);
+  let query = $state("");
   let history: string[] = [];
-  let historyAt = $state(-1);
 
-  const matches = $derived(matchCommand(commands, line));
+  const matches = $derived(matchCommand(commands, query));
+
+  $effect(() => {
+    const index = completion;
+    if (mode !== "command" || !matches.length) return;
+    queueMicrotask(() => {
+      document.querySelectorAll(".completions li")[index]?.scrollIntoView({ block: "nearest" });
+    });
+  });
 
   function setMode(next: Mode) {
     mode = next;
@@ -61,6 +69,7 @@
     }
     if (next === "command") {
       line = "";
+      query = "";
       completion = 0;
       queueMicrotask(() => document.getElementById("vim-cmd")?.focus());
     }
@@ -96,7 +105,6 @@
     const text = raw.trim().replace(/^:/, "");
     if (!text) return;
     history = [text, ...history.filter((item) => item !== text)].slice(0, 40);
-    historyAt = -1;
     const app = currentAppCommand();
     void Promise.resolve(app ? app(text) : undefined).then((handled) => {
       if (handled !== undefined) {
@@ -230,10 +238,11 @@
     }
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault();
-      if (!history.length) return;
-      if (event.key === "ArrowUp") historyAt = Math.min(history.length - 1, historyAt + 1);
-      else historyAt = Math.max(-1, historyAt - 1);
-      line = historyAt < 0 ? "" : history[historyAt];
+      if (!matches.length) return;
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      completion = Math.max(0, Math.min(matches.length - 1, completion + delta));
+      const hit = matches[completion];
+      if (hit) line = hit.name;
       return;
     }
     if (event.key === "Enter") {
@@ -316,7 +325,7 @@
       {/if}
       <label class="line">
         <span>:</span>
-        <input id="vim-cmd" bind:value={line} onkeydown={onCmd} oninput={() => (completion = 0)} autocomplete="off" spellcheck="false" aria-label="Command" />
+        <input id="vim-cmd" bind:value={line} onkeydown={onCmd} oninput={() => { query = line; completion = 0; }} autocomplete="off" spellcheck="false" aria-label="Command" />
       </label>
     </div>
   {/if}
@@ -343,7 +352,7 @@
         <p><kbd>Esc</kbd> normal · <kbd>i</kbd> insert · <kbd>:</kbd> command · <kbd>f</kbd> hint</p>
         <p><kbd>j</kbd><kbd>k</kbd> move · <kbd>Enter</kbd> open · <kbd>h</kbd> back · <kbd>g</kbd><kbd>g</kbd> top · <kbd>G</kbd> end</p>
         <p><kbd>1</kbd>–<kbd>9</kbd> tags · <kbd>/</kbd> filter · <kbd>?</kbd> this list</p>
-        <p>Type <kbd>:</kbd> and a command. Tab completes. Apps keep their own keys.</p>
+        <p>Type <kbd>:</kbd> and a command. Tab completes. Up and Down move the command list. Apps keep their own keys.</p>
       </div>
     </div>
   {/if}
