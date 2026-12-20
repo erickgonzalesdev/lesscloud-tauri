@@ -101,6 +101,15 @@
     if (!hintEls.some((item) => item.label.startsWith(hintQuery))) setMode("normal");
   }
 
+  function commandToRun() {
+    const typed = query.trim();
+    if (!typed) return "";
+    const hit = matches[completion];
+    if (!hit) return typed;
+    const rest = typed.split(/\s+/).slice(1).join(" ");
+    return rest ? `${hit.name} ${rest}` : hit.name;
+  }
+
   function execute(raw: string) {
     const text = raw.trim().replace(/^:/, "");
     if (!text) return;
@@ -247,7 +256,7 @@
     }
     if (event.key === "Enter") {
       event.preventDefault();
-      const value = line;
+      const value = commandToRun();
       setMode("normal");
       execute(value);
     }
