@@ -27,6 +27,17 @@ Apps come from `storage/apps.json`, or `APPS_FILE`. Each entry is observed with 
 npm test
 ```
 
+## Railway test deploy
+
+The panel is a web service. Railway builds the `Dockerfile` and sends traffic to the port in `PORT`. `/up` is the health check.
+
+A release build enforces the license. For this test deploy, set `LESSCLOUD_DEV=1` until a license key is in place. The same image can move to a Hetzner machine later.
+
+```
+docker build -t lesscloud .
+docker run --rm -p 8080:8080 -e PORT=8080 -e LESSCLOUD_DEV=1 lesscloud
+```
+
 ## License check
 
 Development builds bypass the license check. Set `LESSCLOUD_LICENSE_ENFORCE=1` to require `LESSCLOUD_LICENSE_KEY` and `KEYGEN_ACCOUNT_ID`. Release builds enforce the check unless `LESSCLOUD_DEV=1`.

@@ -86,6 +86,16 @@ pub fn read() -> Snapshot {
     snapshot
 }
 
+fn skip_mount(path: &str) -> bool {
+    path == "/dev"
+        || path.starts_with("/dev/")
+        || path == "/proc"
+        || path.starts_with("/proc/")
+        || path == "/sys"
+        || path.starts_with("/sys/")
+        || matches!(path, "/etc/hosts" | "/etc/hostname" | "/etc/resolv.conf")
+}
+
 pub fn mounts() -> Vec<Mount> {
     let Ok(raw) = fs::read_to_string("/proc/mounts") else {
         return Vec::new();
@@ -99,7 +109,7 @@ pub fn mounts() -> Vec<Mount> {
         }
         let path = unescape(fields[1]);
         let fstype = fields[2];
-        if SKIP_FS.contains(&fstype) || !seen.insert(path.clone()) {
+        if SKIP_FS.contains(&fstype) || skip_mount(&path) || !seen.insert(path.clone()) {
             continue;
         }
         let Some((total, free)) = statfs_bytes(&path) else {
@@ -300,6 +310,16 @@ mod tests {
         assert_eq!(bytes(512), "0 KiB");
         assert_eq!(bytes(2 * 1024 * 1024), "2 MiB");
         assert_eq!(bytes(3 * 1024 * 1024 * 1024), "3.0 GiB");
+    }
+
+    #[test]
+    fn skips_container_runtime_mounts() {
+        assert!(skip_mount("/proc/kcore"));
+        assert!(skip_mount("/sys/firmware"));
+        assert!(skip_mount("/dev/shm"));
+        assert!(skip_mount("/etc/hosts"));
+        assert!(!skip_mount("/"));
+        assert!(!skip_mount("/home"));
     }
 
     #[test]

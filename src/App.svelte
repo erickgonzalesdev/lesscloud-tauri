@@ -147,11 +147,11 @@
       </li>
       <li>
         <a href="/storage" onclick={(event) => go("/storage", event)}>Storage</a>
-        <span class="meta">{overview.mounts} mounts{overview.host.disk ? ` · ${overview.host.disk_mount} ${overview.host.disk_pct}%` : ""}</span>
+        <span class="meta">{overview.mounts} {overview.mounts === 1 ? "mount" : "mounts"}{overview.host.disk ? ` · ${overview.host.disk_mount} ${overview.host.disk_pct}%` : ""}</span>
       </li>
       <li>
         <a href="/network" onclick={(event) => go("/network", event)}>Network</a>
-        <span class="meta">{overview.interfaces} interfaces</span>
+        <span class="meta">{overview.interfaces} {overview.interfaces === 1 ? "interface" : "interfaces"}</span>
       </li>
     </ul>
   {:else if path === "/apps"}
@@ -186,7 +186,7 @@
     </dl>
   {:else if path === "/storage"}
     <h1>Storage</h1>
-    <p class="lead">Mounted filesystems on this machine. Kernel virtual mounts are left out.</p>
+    <p class="lead">Mounted filesystems on this machine. Kernel and container runtime mounts are left out.</p>
     {#if mounts.length}
       <table>
         <thead>

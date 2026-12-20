@@ -94,9 +94,13 @@ fn env_flag(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    static ENV: Mutex<()> = Mutex::new(());
 
     #[tokio::test]
     async fn debug_builds_bypass_by_default() {
+        let _guard = ENV.lock().unwrap();
         std::env::remove_var("LESSCLOUD_LICENSE_ENFORCE");
         let status = check().await;
         assert!(status.allowed);
@@ -105,6 +109,7 @@ mod tests {
 
     #[tokio::test]
     async fn enforcement_without_a_key_is_refused() {
+        let _guard = ENV.lock().unwrap();
         std::env::set_var("LESSCLOUD_LICENSE_ENFORCE", "1");
         std::env::remove_var("LESSCLOUD_LICENSE_KEY");
         std::env::remove_var("KEYGEN_ACCOUNT_ID");
