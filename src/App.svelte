@@ -467,23 +467,41 @@
     <GridSynth path={appPath} {go} />
   {:else if path === "/" && overview}
     <h1 class="mt-2 mb-3 text-xl font-semibold">Instance</h1>
-    <p class="dash-row"><span>host</span><span>{overview.host.hostname}</span></p>
-    <p class="dash-row"><span>uptime</span><span>{overview.host.uptime || "—"}</span></p>
-    <p class="dash-row"><span>load</span><span>{overview.host.load || "—"}</span></p>
-    <p class="dash-row"><span>cpus</span><span>{overview.host.cpus}</span></p>
-    <p class="dash-row"><span>cpu</span><span>{bar(overview.host.cpu_pct)} {overview.host.cpu_pct == null ? "—" : `${overview.host.cpu_pct}%`}</span></p>
-    <p class="dash-row"><span>memory</span><span>{bar(overview.host.memory_pct)} {overview.host.memory_pct}% · {overview.host.memory || "—"}</span></p>
-    <p class="dash-row"><span>disk</span><span>{bar(overview.host.disk_pct)} {overview.host.disk_pct}% · {overview.host.disk || "—"}{overview.host.disk_mount ? ` · ${overview.host.disk_mount}` : ""}</span></p>
-    {#each overview.host.links as link}
-      <p class="dash-row"><span>{link.name}</span><span>in {link.rx} · out {link.tx}</span></p>
-    {/each}
-    <h2 class="mt-6 mb-2 text-sm font-semibold">Services {overview.running} of {overview.known} running</h2>
-    {#each services as item}
-      <p class="dash-row"><span>{item.name}</span><span>{item.state}</span></p>
-    {/each}
-    <p class="dash-row mt-6"><span>mounts</span><span>{overview.mounts}</span></p>
-    <p class="dash-row"><span>interfaces</span><span>{overview.interfaces}</span></p>
-    <p class="dash-row"><span>engine</span><span>{engine?.kind || "—"}</span></p>
+    <div class="dash-grid">
+      <section class="dash-block" aria-labelledby="dash-host">
+        <h2 id="dash-host" class="dash-head">Host</h2>
+        <p class="dash-row"><span>host</span><span>{overview.host.hostname}</span></p>
+        <p class="dash-row"><span>uptime</span><span>{overview.host.uptime || "—"}</span></p>
+        <p class="dash-row"><span>load</span><span>{overview.host.load || "—"}</span></p>
+        <p class="dash-row"><span>cpus</span><span>{overview.host.cpus}</span></p>
+      </section>
+      <section class="dash-block" aria-labelledby="dash-perf">
+        <h2 id="dash-perf" class="dash-head">Performance</h2>
+        <p class="dash-row"><span>cpu</span><span>{bar(overview.host.cpu_pct)} {overview.host.cpu_pct == null ? "—" : `${overview.host.cpu_pct}%`}</span></p>
+        <p class="dash-row"><span>memory</span><span>{bar(overview.host.memory_pct)} {overview.host.memory_pct}% · {overview.host.memory || "—"}</span></p>
+        <p class="dash-row"><span>disk</span><span>{bar(overview.host.disk_pct)} {overview.host.disk_pct}% · {overview.host.disk || "—"}{overview.host.disk_mount ? ` · ${overview.host.disk_mount}` : ""}</span></p>
+      </section>
+      <section class="dash-block" aria-labelledby="dash-net">
+        <h2 id="dash-net" class="dash-head">Network</h2>
+        {#each overview.host.links as link}
+          <p class="dash-row"><span>{link.name}</span><span>in {link.rx} · out {link.tx}</span></p>
+        {:else}
+          <p class="dash-row"><span>links</span><span>—</span></p>
+        {/each}
+      </section>
+      <section class="dash-block" aria-labelledby="dash-services">
+        <h2 id="dash-services" class="dash-head">Services {overview.running} of {overview.known} running</h2>
+        {#each services as item}
+          <p class="dash-row"><span>{item.name}</span><span>{item.state}</span></p>
+        {/each}
+      </section>
+      <section class="dash-block" aria-labelledby="dash-inventory">
+        <h2 id="dash-inventory" class="dash-head">Inventory</h2>
+        <p class="dash-row"><span>mounts</span><span>{overview.mounts}</span></p>
+        <p class="dash-row"><span>interfaces</span><span>{overview.interfaces}</span></p>
+        <p class="dash-row"><span>engine</span><span>{engine?.kind || "—"}</span></p>
+      </section>
+    </div>
   {:else if path === "/apps"}
     <h1 class="mt-2 mb-3 text-xl font-semibold">Apps</h1>
     {#each services as item}

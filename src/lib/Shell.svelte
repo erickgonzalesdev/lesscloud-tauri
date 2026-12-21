@@ -416,7 +416,7 @@
         <p><kbd>Esc</kbd> normal · <kbd>i</kbd> insert · <kbd>:</kbd> command · <kbd>f</kbd> hint</p>
         <p><kbd>j</kbd><kbd>k</kbd> move · <kbd>Enter</kbd> open · <kbd>h</kbd> back · <kbd>g</kbd><kbd>g</kbd> top · <kbd>G</kbd> end</p>
         <p><kbd>/</kbd> filter · <kbd>?</kbd> this list</p>
-        <p>The homepage is a status dashboard. Type <kbd>:</kbd> and a command. Tab completes. Up and Down move the command list. Escape closes the command bar. Apps keep their own keys.</p>
+        <p>The homepage is a grid of status blocks. Type <kbd>:</kbd> and a command. Tab completes. Up and Down move the command list. Escape closes the command bar. Apps keep their own keys.</p>
         <p><kbd>o</kbd> launch · <kbd>s</kbd> start · <kbd>x</kbd> stop · <kbd>r</kbd> restart. Each waits for a service. Enter with no name uses the selected service.</p>
       </div>
     </div>

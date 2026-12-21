@@ -12,7 +12,7 @@ npm run build
 cargo run -p panel
 ```
 
-Open http://127.0.0.1:8080. The top bar shows the mode, the name, the message, the host status, and the clock. The homepage is a fixed status dashboard: host name, uptime, load, CPU count, current CPU use, memory, disk, machine-link rates, service states, and mount, interface, and engine counts. CPU, memory, and disk percents also show a text bar. `:` opens the command bar at the bottom, Escape closes it, `f` shows hints, and `j`/`k` move the selection. Pages open by command.
+Open http://127.0.0.1:8080. The top bar shows the mode, the name, the message, the host status, and the clock. The homepage is a fixed status dashboard arranged as named blocks: Host, Performance, Network, Services, and Inventory. On a wide page the blocks sit in a grid; on a narrow page they stack. CPU, memory, and disk percents also show a text bar. `:` opens the command bar at the bottom, Escape closes it, `f` shows hints, and `j`/`k` move the selection. Pages open by command.
 
 For UI work, run the panel and Vite together:
 
