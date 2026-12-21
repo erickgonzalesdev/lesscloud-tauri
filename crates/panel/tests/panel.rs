@@ -46,6 +46,8 @@ async fn health_and_host_pages() {
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("hostname"));
     assert!(body.contains("known"));
+    assert!(body.contains("cpu_pct"));
+    assert!(body.contains("links"));
 
     let (status, body) = get("/api/storage").await;
     assert_eq!(status, StatusCode::OK);

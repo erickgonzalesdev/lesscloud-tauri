@@ -8,6 +8,8 @@ export type Snapshot = {
   disk: string;
   disk_pct: number;
   disk_mount: string;
+  cpu_pct: number | null;
+  links: { name: string; rx: string; tx: string }[];
 };
 
 export type Overview = {

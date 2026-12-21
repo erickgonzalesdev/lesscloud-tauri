@@ -22,7 +22,6 @@
     path,
     tags,
     status,
-    home = false,
     bindings = [],
     commands,
     go,
@@ -34,7 +33,6 @@
     path: string;
     tags: { key: string; name: string; href: string }[];
     status: string;
-    home?: boolean;
     bindings?: KeyBinding[];
     commands: Command[];
     go: (href: string) => void;
@@ -58,9 +56,8 @@
   let valueChosen = $state(false);
   let history: string[] = [];
 
-  const matches = $derived(matchCommand(commands, query, home ? 0 : 12));
-  const launcherOpen = $derived(home || mode === "command");
-  let wasHome = false;
+  const matches = $derived(matchCommand(commands, query, 12));
+  const launcherOpen = $derived(mode === "command");
 
   $effect(() => {
     const index = completion;
@@ -68,19 +65,6 @@
     queueMicrotask(() => {
       document.querySelectorAll(".completions li")[index]?.scrollIntoView({ block: "nearest" });
     });
-  });
-
-  $effect(() => {
-    if (home) {
-      wasHome = true;
-      if (mode !== "command") setMode("command");
-      else queueMicrotask(() => document.getElementById("vim-cmd")?.focus());
-      return;
-    }
-    if (wasHome) {
-      wasHome = false;
-      if (mode === "command") setMode("normal");
-    }
   });
 
   function setMode(next: Mode) {
@@ -140,26 +124,14 @@
       if (hit && (typedValue || valueChosen)) return `${prefix.name} ${hit.name}`;
       return typed;
     }
-    if (!typed && !home) return "";
+    if (!typed) return "";
     const hit = matches[completion];
     if (!hit) return typed;
     const rest = typed.split(/\s+/).slice(1).join(" ");
     return rest ? `${hit.name} ${rest}` : hit.name;
   }
 
-  function clearLauncher() {
-    line = "";
-    query = "";
-    completion = 0;
-    valueChosen = false;
-    queueMicrotask(() => document.getElementById("vim-cmd")?.focus());
-  }
-
   function closeCommand() {
-    if (home) {
-      clearLauncher();
-      return;
-    }
     setMode("normal");
   }
 
@@ -195,17 +167,12 @@
       event.preventDefault();
       return;
     }
-    if (event.key === "Escape" && (mode === "command" || home)) {
+    if (event.key === "Escape" && mode === "command") {
       event.preventDefault();
       closeCommand();
       return;
     }
-    if (home && event.key === ":") {
-      event.preventDefault();
-      document.getElementById("vim-cmd")?.focus();
-      return;
-    }
-    if (mode === "command" || home) return;
+    if (mode === "command") return;
     if (mode === "hint") {
       event.preventDefault();
       if (event.key === "Escape") setMode("normal");
@@ -318,10 +285,6 @@
       closeCommand();
       return;
     }
-    if (home && event.key === ":") {
-      event.preventDefault();
-      return;
-    }
     if (event.key === "Tab") {
       event.preventDefault();
       if (!matches.length) return;
@@ -348,23 +311,18 @@
     if (event.key === "Enter") {
       event.preventDefault();
       const value = commandToRun();
-      if (home) clearLauncher();
-      else setMode("normal");
+      setMode("normal");
       execute(value);
     }
   }
 
   function onFocus(event: FocusEvent) {
-    if (mode === "command" || mode === "hint" || home) return;
+    if (mode === "command" || mode === "hint") return;
     if (typingTarget(event.target)) setMode("insert");
   }
 
   function onBlur() {
     queueMicrotask(() => {
-      if (home && !help) {
-        document.getElementById("vim-cmd")?.focus();
-        return;
-      }
       if (mode === "insert" && !typingTarget(document.activeElement) && !document.body.dataset.appMode) {
         setMode("normal");
       }
@@ -395,7 +353,7 @@
   });
 </script>
 
-<div class="shell" class:home={home}>
+<div class="shell">
   <header class="dwmbar" aria-label="Status">
     <span class="mode">{(appMode || mode).toUpperCase()}</span>
     <a class="brand" href="/" data-nav onclick={(event) => { event.preventDefault(); go("/"); }}>{brand}</a>
@@ -417,26 +375,10 @@
   </header>
 
   <main id="content" class="work">
-    {#if home}
-      <div class="launcher">
-        <label class="line">
-          <span>:</span>
-          <input id="vim-cmd" bind:value={line} onkeydown={onCmd} oninput={() => { query = line; completion = 0; valueChosen = false; }} autocomplete="off" spellcheck="false" aria-label="Command" />
-        </label>
-        {#if matches.length}
-          <ul class="completions" role="listbox">
-            {#each matches as item, index}
-              <li class:active={index === completion}><span>{item.name}</span><span class="muted">{item.desc}</span></li>
-            {/each}
-          </ul>
-        {/if}
-      </div>
-    {:else}
-      {@render children()}
-    {/if}
+    {@render children()}
   </main>
 
-  {#if mode === "command" && !home}
+  {#if mode === "command"}
     <div class="cmdline">
       {#if matches.length}
         <ul class="completions" role="listbox">
@@ -453,7 +395,7 @@
   {/if}
 
   <footer class="statusline">
-    <span>{home ? "type to filter · Enter runs · Esc clears" : ": command · f hint · j/k move · h back · ? help"}</span>
+    <span>: command · f hint · j/k move · h back · ? help</span>
     <span class="mono">{path}</span>
   </footer>
 
@@ -474,8 +416,7 @@
         <p><kbd>Esc</kbd> normal · <kbd>i</kbd> insert · <kbd>:</kbd> command · <kbd>f</kbd> hint</p>
         <p><kbd>j</kbd><kbd>k</kbd> move · <kbd>Enter</kbd> open · <kbd>h</kbd> back · <kbd>g</kbd><kbd>g</kbd> top · <kbd>G</kbd> end</p>
         <p><kbd>/</kbd> filter · <kbd>?</kbd> this list</p>
-        <p>The homepage is the command launcher. Type to filter. Enter runs the highlighted command. Escape clears it.</p>
-        <p>On other pages, type <kbd>:</kbd> and a command. Tab completes. Up and Down move the command list. Escape closes the command bar. Apps keep their own keys.</p>
+        <p>The homepage is a status dashboard. Type <kbd>:</kbd> and a command. Tab completes. Up and Down move the command list. Escape closes the command bar. Apps keep their own keys.</p>
         <p><kbd>o</kbd> launch · <kbd>s</kbd> start · <kbd>x</kbd> stop · <kbd>r</kbd> restart. Each waits for a service. Enter with no name uses the selected service.</p>
       </div>
     </div>

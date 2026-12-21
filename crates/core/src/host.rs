@@ -3,6 +3,9 @@ use std::collections::{BTreeMap, HashSet};
 use std::ffi::{CStr, CString};
 use std::fs;
 use std::net::{Ipv4Addr, Ipv6Addr};
+use std::sync::Mutex;
+use std::thread;
+use std::time::{Duration, Instant};
 
 const SKIP_FS: &[&str] = &[
     "autofs",
@@ -37,7 +40,27 @@ pub struct Snapshot {
     pub disk: String,
     pub disk_pct: u32,
     pub disk_mount: String,
+    pub cpu_pct: Option<u32>,
+    pub links: Vec<LinkRate>,
 }
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LinkRate {
+    pub name: String,
+    pub rx: String,
+    pub tx: String,
+}
+
+struct PerfSample {
+    at: Instant,
+    idle: u64,
+    total: u64,
+    links: BTreeMap<String, (u64, u64)>,
+    cpu_pct: Option<u32>,
+    rates: Vec<LinkRate>,
+}
+
+static PERF: Mutex<Option<PerfSample>> = Mutex::new(None);
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Mount {
@@ -69,6 +92,8 @@ pub fn read() -> Snapshot {
         disk: String::new(),
         disk_pct: 0,
         disk_mount: String::new(),
+        cpu_pct: None,
+        links: Vec::new(),
     };
     let (memory, memory_pct) = read_memory();
     snapshot.memory = memory;
@@ -83,7 +108,146 @@ pub fn read() -> Snapshot {
         snapshot.disk_pct = root.used_pct;
         snapshot.disk_mount = root.path.clone();
     }
+    let (cpu_pct, links) = read_performance();
+    snapshot.cpu_pct = cpu_pct;
+    snapshot.links = links;
     snapshot
+}
+
+fn machine_link(name: &str) -> bool {
+    name != "lo"
+        && name != "docker0"
+        && !name.starts_with("docker")
+        && !name.starts_with("br-")
+        && !name.starts_with("veth")
+}
+
+fn read_cpu_times() -> Option<(u64, u64)> {
+    let raw = fs::read_to_string("/proc/stat").ok()?;
+    let line = raw.lines().next()?;
+    let mut parts = line.split_whitespace();
+    if parts.next()? != "cpu" {
+        return None;
+    }
+    let values: Vec<u64> = parts.filter_map(|part| part.parse().ok()).collect();
+    if values.len() < 4 {
+        return None;
+    }
+    let idle = values[3] + values.get(4).copied().unwrap_or(0);
+    let total = values.iter().sum();
+    Some((idle, total))
+}
+
+fn read_link_bytes() -> BTreeMap<String, (u64, u64)> {
+    let Ok(raw) = fs::read_to_string("/proc/net/dev") else {
+        return BTreeMap::new();
+    };
+    let mut links = BTreeMap::new();
+    for line in raw.lines().skip(2) {
+        let Some((name, rest)) = line.split_once(':') else {
+            continue;
+        };
+        let name = name.trim();
+        if !machine_link(name) {
+            continue;
+        }
+        let values: Vec<u64> = rest.split_whitespace().filter_map(|part| part.parse().ok()).collect();
+        if values.len() < 9 {
+            continue;
+        }
+        links.insert(name.to_string(), (values[0], values[8]));
+    }
+    links
+}
+
+fn rate_text(bytes_delta: u64, seconds: f64) -> String {
+    if seconds <= 0.0 {
+        return format!("{}/s", bytes(0));
+    }
+    format!("{}/s", bytes((bytes_delta as f64 / seconds).round() as u64))
+}
+
+fn read_performance() -> (Option<u32>, Vec<LinkRate>) {
+    let mut guard = PERF.lock().unwrap_or_else(|err| err.into_inner());
+    let now = Instant::now();
+    let cpu = read_cpu_times();
+    let links = read_link_bytes();
+    if guard.is_none() {
+        thread::sleep(Duration::from_millis(200));
+        let later = Instant::now();
+        let cpu_later = read_cpu_times();
+        let links_later = read_link_bytes();
+        let (cpu_pct, rates) = performance_delta(
+            cpu,
+            &links,
+            now,
+            cpu_later,
+            &links_later,
+            later,
+        );
+        *guard = Some(PerfSample {
+            at: later,
+            idle: cpu_later.map(|item| item.0).unwrap_or(0),
+            total: cpu_later.map(|item| item.1).unwrap_or(0),
+            links: links_later,
+            cpu_pct,
+            rates: rates.clone(),
+        });
+        return (cpu_pct, rates);
+    }
+    let previous = guard.as_ref().unwrap();
+    if now.duration_since(previous.at) < Duration::from_millis(200) {
+        return (previous.cpu_pct, previous.rates.clone());
+    }
+    let (cpu_pct, rates) = performance_delta(
+        Some((previous.idle, previous.total)),
+        &previous.links,
+        previous.at,
+        cpu,
+        &links,
+        now,
+    );
+    *guard = Some(PerfSample {
+        at: now,
+        idle: cpu.map(|item| item.0).unwrap_or(previous.idle),
+        total: cpu.map(|item| item.1).unwrap_or(previous.total),
+        links,
+        cpu_pct,
+        rates: rates.clone(),
+    });
+    (cpu_pct, rates)
+}
+
+fn performance_delta(
+    previous_cpu: Option<(u64, u64)>,
+    previous_links: &BTreeMap<String, (u64, u64)>,
+    previous_at: Instant,
+    cpu: Option<(u64, u64)>,
+    links: &BTreeMap<String, (u64, u64)>,
+    at: Instant,
+) -> (Option<u32>, Vec<LinkRate>) {
+    let seconds = at.duration_since(previous_at).as_secs_f64();
+    let cpu_pct = match (previous_cpu, cpu) {
+        (Some((idle0, total0)), Some((idle1, total1))) if total1 > total0 => {
+            let total_delta = total1 - total0;
+            let idle_delta = idle1.saturating_sub(idle0);
+            let busy = total_delta.saturating_sub(idle_delta);
+            Some(((busy * 100) / total_delta) as u32)
+        }
+        _ => None,
+    };
+    let rates = links
+        .iter()
+        .map(|(name, (rx, tx))| {
+            let (rx0, tx0) = previous_links.get(name).copied().unwrap_or((*rx, *tx));
+            LinkRate {
+                name: name.clone(),
+                rx: rate_text(rx.saturating_sub(rx0), seconds),
+                tx: rate_text(tx.saturating_sub(tx0), seconds),
+            }
+        })
+        .collect();
+    (cpu_pct, rates)
 }
 
 fn skip_mount(path: &str) -> bool {
@@ -327,7 +491,21 @@ mod tests {
         let snapshot = read();
         assert!(!snapshot.hostname.is_empty());
         assert!(snapshot.cpus >= 1);
+        assert!(snapshot.cpu_pct.is_some());
+        assert!(snapshot.cpu_pct.unwrap() <= 100);
+        assert!(snapshot.links.iter().all(|link| machine_link(&link.name)));
+        assert!(snapshot.links.iter().all(|link| link.name != "lo"));
         assert!(mounts().iter().any(|mount| mount.path == "/"));
         assert!(interfaces().iter().any(|iface| iface.name == "lo"));
+    }
+
+    #[test]
+    fn machine_links_skip_loopback_bridges_and_container_links() {
+        assert!(machine_link("enp0s3"));
+        assert!(machine_link("eth0"));
+        assert!(!machine_link("lo"));
+        assert!(!machine_link("docker0"));
+        assert!(!machine_link("br-abc"));
+        assert!(!machine_link("veth94419bf"));
     }
 }

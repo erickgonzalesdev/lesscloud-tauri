@@ -246,6 +246,12 @@
     return current.replace(/^\//, "") || "lesscloud";
   }
 
+  function bar(pct: number | null): string {
+    if (pct == null) return "[----------]";
+    const filled = pct <= 0 ? 0 : Math.max(1, Math.min(10, Math.round(pct / 10)));
+    return `[${"#".repeat(filled)}${"-".repeat(10 - filled)}]`;
+  }
+
   function selectedId(): string {
     const active = document.activeElement?.closest<HTMLElement>("[data-id]");
     return active?.dataset.id || serviceId || services[0]?.id || "";
@@ -441,7 +447,7 @@
   });
 </script>
 
-<Shell brand={hostApp ? (hostApp === "website-builder" ? "Northline" : hostApp) : "lesscloud"} path={hostApp ? appPath : path} tags={shellTags} status={hostApp ? "app" : barStatus} home={!hostApp && path === "/" && Boolean(overview) && !error && !missing && !(license && !license.allowed)} bindings={hostApp ? [] : defaultBindings} {commands} {go} {run}>
+<Shell brand={hostApp ? (hostApp === "website-builder" ? "Northline" : hostApp) : "lesscloud"} path={hostApp ? appPath : path} tags={shellTags} status={hostApp ? "app" : barStatus} bindings={hostApp ? [] : defaultBindings} {commands} {go} {run}>
   {#if license && !license.allowed}
     <h1 class="mt-4 text-xl font-semibold">License</h1>
     <p class="text-sm text-muted-foreground">{license.detail}</p>
@@ -460,7 +466,24 @@
   {:else if hostApp === "grid-synth"}
     <GridSynth path={appPath} {go} />
   {:else if path === "/" && overview}
-    <span hidden>Homepage launcher</span>
+    <h1 class="mt-2 mb-3 text-xl font-semibold">Instance</h1>
+    <p class="dash-row"><span>host</span><span>{overview.host.hostname}</span></p>
+    <p class="dash-row"><span>uptime</span><span>{overview.host.uptime || "—"}</span></p>
+    <p class="dash-row"><span>load</span><span>{overview.host.load || "—"}</span></p>
+    <p class="dash-row"><span>cpus</span><span>{overview.host.cpus}</span></p>
+    <p class="dash-row"><span>cpu</span><span>{bar(overview.host.cpu_pct)} {overview.host.cpu_pct == null ? "—" : `${overview.host.cpu_pct}%`}</span></p>
+    <p class="dash-row"><span>memory</span><span>{bar(overview.host.memory_pct)} {overview.host.memory_pct}% · {overview.host.memory || "—"}</span></p>
+    <p class="dash-row"><span>disk</span><span>{bar(overview.host.disk_pct)} {overview.host.disk_pct}% · {overview.host.disk || "—"}{overview.host.disk_mount ? ` · ${overview.host.disk_mount}` : ""}</span></p>
+    {#each overview.host.links as link}
+      <p class="dash-row"><span>{link.name}</span><span>in {link.rx} · out {link.tx}</span></p>
+    {/each}
+    <h2 class="mt-6 mb-2 text-sm font-semibold">Services {overview.running} of {overview.known} running</h2>
+    {#each services as item}
+      <p class="dash-row"><span>{item.name}</span><span>{item.state}</span></p>
+    {/each}
+    <p class="dash-row mt-6"><span>mounts</span><span>{overview.mounts}</span></p>
+    <p class="dash-row"><span>interfaces</span><span>{overview.interfaces}</span></p>
+    <p class="dash-row"><span>engine</span><span>{engine?.kind || "—"}</span></p>
   {:else if path === "/apps"}
     <h1 class="mt-2 mb-3 text-xl font-semibold">Apps</h1>
     {#each services as item}
