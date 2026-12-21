@@ -5,7 +5,7 @@
 - [x] 1.1 Scaffold each site from a Hugo master template (config + content layouts) instead of the hand-rolled HTML renderer, and verify a new site has Hugo source that `hugo` can read
 - [x] 1.2 Implement `:build` / build so it runs Hugo into the site `dist/`, reports failure clearly, and verify a successful build updates `dist/` while a failed build leaves the previous `dist/` in place
 - [x] 1.3 Serve preview from that `dist/` (inline and separate-tab), and verify `/preview/{id}/` shows the Hugo output after a successful build
-- [ ] 1.4 Ensure Hugo is available for local panel runs and the Railway panel image, and verify `:build` works in both environments
+- [x] 1.4 Ensure Hugo is available for local panel runs and the Railway panel image, and verify `:build` works in both environments
 - [x] 1.5 Add unit or integration coverage for build success and failure paths, and verify `npm test` covers those cases
 
 ## 2. Inline preview and site layout
@@ -31,7 +31,7 @@
 
 - [x] 5.1 Run `npm test` and verify the existing and new tests pass
 - [x] 5.2 On the local panel, create or open a site, `:set` a field, `:build`, confirm inline preview, and confirm command suggestions list Northline verbs
-- [ ] 5.3 On the current Railway panel, open Northline, run a build, and confirm preview shows that deploy's Hugo output
+- [x] 5.3 On the current Railway panel, open Northline, run a build, and confirm preview shows that deploy's Hugo output
 - [x] 5.4 Run `openspec validate northline-builder-core --strict` and confirm the change validates
 
 ## Workflow follow-up
