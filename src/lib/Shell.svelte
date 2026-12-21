@@ -373,7 +373,7 @@
   });
 </script>
 
-<div class="shell">
+<div class="shell" class:home={home}>
   <header class="dwmbar" aria-label="Status">
     <span class="mode">{(appMode || mode).toUpperCase()}</span>
     <a class="brand" href="/" data-nav onclick={(event) => { event.preventDefault(); go("/"); }}>{brand}</a>

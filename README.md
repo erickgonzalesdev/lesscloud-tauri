@@ -12,7 +12,7 @@ npm run build
 cargo run -p panel
 ```
 
-Open http://127.0.0.1:8080. The top bar shows the mode, the name, the message, the host status, and the clock. The homepage is a command launcher: type to filter, Enter runs the highlighted command, and Escape clears the text and leaves the launcher open. On other pages, `:` opens the command bar, Escape closes it, `f` shows hints, and `j`/`k` move the selection. Pages open by command.
+Open http://127.0.0.1:8080. The top bar shows the mode, the name, the message, the host status, and the clock. The homepage is a centered command launcher with larger text and no border around the list or the command line. The list runs to the bottom of the screen, and the status line stays visible over it. Type to filter, Enter runs the highlighted command, and Escape clears the text and leaves the launcher open. On other pages, `:` opens the command bar at the bottom, Escape closes it, `f` shows hints, and `j`/`k` move the selection. Pages open by command.
 
 For UI work, run the panel and Vite together:
 
