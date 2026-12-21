@@ -14,7 +14,7 @@
     type ServiceStatus,
     type VolumeRow,
   } from "./lib/api";
-  import type { Command, Mode } from "./lib/keys";
+  import { defaultBindings, type Command } from "./lib/keys";
   import Lessorg from "./apps/Lessorg.svelte";
   import Northline from "./apps/Northline.svelte";
   import Trainer from "./apps/Trainer.svelte";
@@ -390,21 +390,6 @@
     return `unknown ${cmd}`;
   }
 
-  function panelKeys(event: KeyboardEvent, mode: Mode): boolean {
-    if (mode !== "normal" || inApp) return false;
-    if (event.key !== "s" && event.key !== "x" && event.key !== "r" && event.key !== "o") return false;
-    const id = selectedId();
-    if (!id || !services.some((item) => item.id === id)) return false;
-    event.preventDefault();
-    if (event.key === "o") {
-      void launch(id);
-      return true;
-    }
-    const action = event.key === "s" ? "start" : event.key === "x" ? "stop" : "restart";
-    void act(action, id);
-    return true;
-  }
-
   async function deploy(event: Event) {
     event.preventDefault();
     try {
@@ -456,7 +441,7 @@
   });
 </script>
 
-<Shell brand={hostApp ? (hostApp === "website-builder" ? "Northline" : hostApp) : "lesscloud"} path={hostApp ? appPath : path} tags={shellTags} status={hostApp ? "app" : barStatus} home={!hostApp && path === "/" && Boolean(overview) && !error && !missing && !(license && !license.allowed)} {commands} {go} {run} keys={panelKeys}>
+<Shell brand={hostApp ? (hostApp === "website-builder" ? "Northline" : hostApp) : "lesscloud"} path={hostApp ? appPath : path} tags={shellTags} status={hostApp ? "app" : barStatus} home={!hostApp && path === "/" && Boolean(overview) && !error && !missing && !(license && !license.allowed)} bindings={hostApp ? [] : defaultBindings} {commands} {go} {run}>
   {#if license && !license.allowed}
     <h1 class="mt-4 text-xl font-semibold">License</h1>
     <p class="text-sm text-muted-foreground">{license.detail}</p>
@@ -505,7 +490,7 @@
     <pre class="overflow-auto border p-3 font-mono text-xs whitespace-pre-wrap">{logs || "No logs yet."}</pre>
     <h2 class="mt-4 mb-2 text-sm font-semibold">compose.yaml</h2>
     <pre class="overflow-auto border p-3 font-mono text-xs whitespace-pre-wrap">{compose || "No compose file."}</pre>
-    <p class="mt-3 text-sm text-muted-foreground">s start · x stop · r restart · o open</p>
+    <p class="mt-3 text-sm text-muted-foreground">s start · x stop · r restart · o launch, then name a service</p>
   {:else if path === "/deploy"}
     <h1 class="mt-2 mb-2 text-xl font-semibold">Deploy</h1>
     <p class="mb-4 max-w-[66ch] text-sm text-muted-foreground">Create a service from an image. On a Docker host the panel creates the container, publishes the port, and mounts the volume. Without Docker it supervises the command as a process.</p>

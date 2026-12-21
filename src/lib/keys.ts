@@ -12,6 +12,23 @@ export type Command = {
   values?: CommandValue[];
 };
 
+export type KeyBinding = {
+  key: string;
+  command: string;
+  prefix: boolean;
+};
+
+export const defaultBindings: KeyBinding[] = [
+  { key: "o", command: "launch", prefix: true },
+  { key: "s", command: "start", prefix: true },
+  { key: "x", command: "stop", prefix: true },
+  { key: "r", command: "restart", prefix: true },
+];
+
+export function findBinding(key: string, bindings: KeyBinding[] = defaultBindings): KeyBinding | undefined {
+  return bindings.find((binding) => binding.key === key);
+}
+
 type AppKeys = (event: KeyboardEvent, mode: Mode) => boolean;
 type AppCommand = (line: string) => string | void | Promise<string | void>;
 

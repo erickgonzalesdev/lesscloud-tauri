@@ -7,10 +7,12 @@
     hintTargets,
     jumpNav,
     argumentText,
+    findBinding,
     matchCommand,
     moveNav,
     prefixCommand,
     typingTarget,
+    type KeyBinding,
     type Command,
     type Mode,
   } from "./keys";
@@ -21,6 +23,7 @@
     tags,
     status,
     home = false,
+    bindings = [],
     commands,
     go,
     run,
@@ -32,6 +35,7 @@
     tags: { key: string; name: string; href: string }[];
     status: string;
     home?: boolean;
+    bindings?: KeyBinding[];
     commands: Command[];
     go: (href: string) => void;
     run: (line: string) => string | void | Promise<string | void>;
@@ -159,6 +163,15 @@
     setMode("normal");
   }
 
+  function openPrefix(command: string) {
+    setMode("command");
+    line = `${command} `;
+    query = line;
+    completion = 0;
+    valueChosen = false;
+    queueMicrotask(() => document.getElementById("vim-cmd")?.focus());
+  }
+
   function execute(raw: string) {
     const text = raw.trim().replace(/^:/, "");
     if (!text) return;
@@ -201,9 +214,18 @@
     }
     const app = currentAppKeys();
     if (app && app(event, mode)) return;
-    if (keys && keys(event, mode)) return;
     if (typingTarget(event.target) && mode !== "normal") return;
     if (typingTarget(event.target) && event.key !== "Escape") return;
+    if (mode === "normal" && !typingTarget(event.target)) {
+      const binding = findBinding(event.key, bindings);
+      if (binding) {
+        event.preventDefault();
+        if (binding.prefix) openPrefix(binding.command);
+        else execute(binding.command);
+        return;
+      }
+    }
+    if (keys && keys(event, mode)) return;
     if (event.key === "Escape") {
       pending = "";
       setMode("normal");
@@ -454,6 +476,7 @@
         <p><kbd>/</kbd> filter · <kbd>?</kbd> this list</p>
         <p>The homepage is the command launcher. Type to filter. Enter runs the highlighted command. Escape clears it.</p>
         <p>On other pages, type <kbd>:</kbd> and a command. Tab completes. Up and Down move the command list. Escape closes the command bar. Apps keep their own keys.</p>
+        <p><kbd>o</kbd> launch · <kbd>s</kbd> start · <kbd>x</kbd> stop · <kbd>r</kbd> restart. Each waits for a service. Enter with no name uses the selected service.</p>
       </div>
     </div>
   {/if}

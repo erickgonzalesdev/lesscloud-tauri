@@ -29,7 +29,7 @@ Run one catalog app by itself:
 LESSCLOUD_DEV=1 PORT=9104 PANEL_DIST=dist LESSCLOUD_DATA=/tmp/grid-synth cargo run -p panel -- --service grid-synth
 ```
 
-Open http://127.0.0.1:9104/grid-synth. The app serves its own page. `:grid-synth` on the panel opens the service page. `:launch grid-synth` opens the app in a new tab. `:deploy id image port` creates a service, `s`/`x`/`r` start, stop, and restart the selected service, and the service page shows logs and the compose file. App data lives under `storage/data/services`, or `LESSCLOUD_DATA`. Storage and network are read from this machine. Mount `/var/run/docker.sock` to use the Docker engine. A service container listens on every interface so the published port answers; a supervised process stays on loopback.
+Open http://127.0.0.1:9104/grid-synth. The app serves its own page. `:grid-synth` on the panel opens the service page. `:launch grid-synth` opens the app in a new tab. `:deploy id image port` creates a service. `o`, `s`, `x`, and `r` open `launch`, `start`, `stop`, and `restart` and wait for a service. Enter with no service name uses the selected service. Escape leaves the command unfinished. The service page shows logs and the compose file. App data lives under `storage/data/services`, or `LESSCLOUD_DATA`. Storage and network are read from this machine. Mount `/var/run/docker.sock` to use the Docker engine. A service container listens on every interface so the published port answers; a supervised process stays on loopback.
 
 ```
 npm test
