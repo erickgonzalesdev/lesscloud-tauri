@@ -20,7 +20,7 @@
 
 - [x] 3.1 Run `npm test` and verify the existing tests pass
 - [x] 3.2 On the local panel, press `o` and confirm the command line waits with service suggestions
-- [ ] 3.3 On the current Railway panel, press `o` and confirm the command line waits with the services on that deploy
+- [x] 3.3 On the current Railway panel, press `o` and confirm the command line waits with the services on that deploy
 - [x] 3.4 Run `openspec validate command-keybindings --strict` and confirm the change validates
 
 ## Workflow follow-up
