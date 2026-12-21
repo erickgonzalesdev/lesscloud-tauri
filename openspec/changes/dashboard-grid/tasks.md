@@ -12,7 +12,7 @@
 
 - [x] 2.1 Run `npm test` and verify the existing tests pass
 - [x] 2.2 On the local panel, open `/` and confirm the five named blocks, the percent bars, and a machine-link rate, then resize to a narrow width and confirm the blocks stack
-- [ ] 2.3 On the current Railway panel, open `/` and confirm the named-block dashboard shows that deploy's host readings and service states
+- [x] 2.3 On the current Railway panel, open `/` and confirm the named-block dashboard shows that deploy's host readings and service states
 - [x] 2.4 Run `openspec validate dashboard-grid --strict` and confirm the change validates
 
 ## Workflow follow-up
