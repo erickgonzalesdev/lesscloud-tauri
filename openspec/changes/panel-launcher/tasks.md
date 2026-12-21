@@ -25,7 +25,7 @@
 
 - [x] 4.1 Run `npm test` and verify the existing tests pass
 - [x] 4.2 On the local panel, open `/` and confirm the launcher, then press Escape on `/storage` with the command bar open and confirm the bar closes
-- [ ] 4.3 On the current Railway panel, open `/` and confirm the launcher lists the services on that deploy
+- [x] 4.3 On the current Railway panel, open `/` and confirm the launcher lists the services on that deploy
 - [x] 4.4 Run `openspec validate panel-launcher --strict` and confirm the change validates
 
 ## Workflow follow-up
