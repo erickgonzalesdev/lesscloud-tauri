@@ -17,7 +17,7 @@
 
 - [x] 3.1 Run `npm test` and verify the existing tests pass
 - [x] 3.2 On the local panel, open `/` and confirm the centered borderless launcher reaches the bottom, then open `/storage`, press `:`, and confirm the command bar stays at the bottom
-- [ ] 3.3 On the current Railway panel, open `/` and confirm the centered launcher, the larger text, the list at the bottom, and no border around the list or the command line
+- [x] 3.3 On the current Railway panel, open `/` and confirm the centered launcher, the larger text, the list at the bottom, and no border around the list or the command line
 - [x] 3.4 Run `openspec validate rofi-launcher --strict` and confirm the change validates
 
 ## Workflow follow-up
