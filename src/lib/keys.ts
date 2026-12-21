@@ -1,9 +1,15 @@
 export type Mode = "normal" | "insert" | "command" | "hint";
 
+export type CommandValue = {
+  name: string;
+  desc: string;
+};
+
 export type Command = {
   name: string;
   desc: string;
   aliases?: string[];
+  values?: CommandValue[];
 };
 
 type AppKeys = (event: KeyboardEvent, mode: Mode) => boolean;
@@ -85,8 +91,41 @@ export function hintTargets(): { el: HTMLElement; label: string }[] {
   });
 }
 
+function commandText(query: string): string {
+  return query.replace(/^:/, "");
+}
+
+export function commandHead(query: string): string {
+  return commandText(query).trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+}
+
+export function argumentText(query: string): string | null {
+  const text = commandText(query);
+  if (!/\s/.test(text)) return null;
+  return text.replace(/^\s*\S+\s+/, "");
+}
+
+export function prefixCommand(commands: Command[], query: string): Command | undefined {
+  if (argumentText(query) === null) return undefined;
+  const head = commandHead(query);
+  if (!head) return undefined;
+  return commands.find(
+    (command) =>
+      Boolean(command.values?.length) &&
+      (command.name === head || command.aliases?.some((alias) => alias === head)),
+  );
+}
+
 export function matchCommand(commands: Command[], query: string): Command[] {
-  const head = query.trim().replace(/^:/, "").split(/\s+/)[0]?.toLowerCase() ?? "";
+  const prefix = prefixCommand(commands, query);
+  if (prefix?.values) {
+    const typed = (argumentText(query) ?? "").trim().toLowerCase();
+    const values = typed
+      ? prefix.values.filter((value) => value.name.toLowerCase().startsWith(typed))
+      : prefix.values;
+    return values.map((value) => ({ name: value.name, desc: value.desc }));
+  }
+  const head = commandHead(query);
   if (!head) return commands.slice(0, 12);
   return commands
     .filter((command) => command.name.startsWith(head) || command.aliases?.some((alias) => alias.startsWith(head)))

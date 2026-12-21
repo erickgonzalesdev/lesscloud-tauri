@@ -108,8 +108,13 @@
 
   const commands = $derived.by((): Command[] => {
     if (hostApp) {
+      const themeValues = [
+        { name: "light", desc: "Light theme" },
+        { name: "dark", desc: "Dark theme" },
+        { name: "system", desc: "System theme" },
+      ];
       const list: Command[] = [
-        { name: "theme", desc: ":theme light|dark|system" },
+        { name: "theme", desc: ":theme light|dark|system", values: themeValues },
         { name: "help", desc: "Key help" },
       ];
       if (hostApp === "grid-synth") {
@@ -122,6 +127,18 @@
       }
       return list;
     }
+    const serviceValues = services.map((item) => ({ name: item.id, desc: `${item.name} · ${item.state}` }));
+    const catalogValues = [
+      { name: "lessorg", desc: "lessorg" },
+      { name: "website-builder", desc: "Northline" },
+      { name: "trainer", desc: "trainer" },
+      { name: "grid-synth", desc: "grid-synth" },
+    ];
+    const themeValues = [
+      { name: "light", desc: "Light theme" },
+      { name: "dark", desc: "Dark theme" },
+      { name: "system", desc: "System theme" },
+    ];
     const list: Command[] = [
       { name: "instance", desc: "Instance overview", aliases: ["home"] },
       { name: "apps", desc: "Services on this host" },
@@ -135,17 +152,17 @@
       { name: "northline", desc: "Northline service page", aliases: ["website-builder"] },
       { name: "trainer", desc: "trainer service page" },
       { name: "grid-synth", desc: "grid-synth service page" },
-      { name: "launch", desc: ":launch [service]" },
-      { name: "install", desc: ":install app" },
-      { name: "start", desc: ":start [service]" },
-      { name: "stop", desc: ":stop [service]" },
-      { name: "restart", desc: ":restart [service]" },
-      { name: "logs", desc: ":logs [service]" },
+      { name: "launch", desc: ":launch [service]", values: serviceValues },
+      { name: "install", desc: ":install app", values: catalogValues },
+      { name: "start", desc: ":start [service]", values: serviceValues },
+      { name: "stop", desc: ":stop [service]", values: serviceValues },
+      { name: "restart", desc: ":restart [service]", values: serviceValues },
+      { name: "logs", desc: ":logs [service]", values: serviceValues },
       { name: "pull", desc: ":pull image" },
       { name: "deploy", desc: ":deploy id image host-port container-port" },
-      { name: "remove", desc: ":remove service" },
-      { name: "compose", desc: "Show the service compose file" },
-      { name: "theme", desc: ":theme light|dark|system" },
+      { name: "remove", desc: ":remove service", aliases: ["rm"], values: serviceValues },
+      { name: "compose", desc: "Show the service compose file", values: serviceValues },
+      { name: "theme", desc: ":theme light|dark|system", values: themeValues },
       { name: "help", desc: "Key help" },
     ];
     for (const item of services) list.push({ name: item.id, desc: `${item.name} · ${item.state}` });

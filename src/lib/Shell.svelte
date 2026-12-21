@@ -6,8 +6,10 @@
     followNav,
     hintTargets,
     jumpNav,
+    argumentText,
     matchCommand,
     moveNav,
+    prefixCommand,
     typingTarget,
     type Command,
     type Mode,
@@ -47,6 +49,7 @@
   let appMode = $state("");
   let completion = $state(0);
   let query = $state("");
+  let valueChosen = $state(false);
   let history: string[] = [];
 
   const matches = $derived(matchCommand(commands, query));
@@ -71,6 +74,7 @@
       line = "";
       query = "";
       completion = 0;
+      valueChosen = false;
       queueMicrotask(() => document.getElementById("vim-cmd")?.focus());
     }
   }
@@ -101,9 +105,21 @@
     if (!hintEls.some((item) => item.label.startsWith(hintQuery))) setMode("normal");
   }
 
+  function completionLine(hit: Command) {
+    const prefix = prefixCommand(commands, query);
+    return prefix ? `${prefix.name} ${hit.name}` : hit.name;
+  }
+
   function commandToRun() {
-    const typed = query.trim();
+    const typed = query.trim().replace(/^:/, "");
     if (!typed) return "";
+    const prefix = prefixCommand(commands, query);
+    if (prefix) {
+      const hit = matches[completion];
+      const typedValue = (argumentText(query) ?? "").trim();
+      if (hit && (typedValue || valueChosen)) return `${prefix.name} ${hit.name}`;
+      return typed;
+    }
     const hit = matches[completion];
     if (!hit) return typed;
     const rest = typed.split(/\s+/).slice(1).join(" ");
@@ -242,7 +258,10 @@
       if (!matches.length) return;
       completion = (completion + (event.shiftKey ? -1 : 1) + matches.length) % matches.length;
       const hit = matches[completion];
-      if (hit) line = hit.name;
+      if (hit) {
+        line = completionLine(hit);
+        if (prefixCommand(commands, query)) valueChosen = true;
+      }
       return;
     }
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {
@@ -251,7 +270,10 @@
       const delta = event.key === "ArrowDown" ? 1 : -1;
       completion = Math.max(0, Math.min(matches.length - 1, completion + delta));
       const hit = matches[completion];
-      if (hit) line = hit.name;
+      if (hit) {
+        line = completionLine(hit);
+        if (prefixCommand(commands, query)) valueChosen = true;
+      }
       return;
     }
     if (event.key === "Enter") {
@@ -334,7 +356,7 @@
       {/if}
       <label class="line">
         <span>:</span>
-        <input id="vim-cmd" bind:value={line} onkeydown={onCmd} oninput={() => { query = line; completion = 0; }} autocomplete="off" spellcheck="false" aria-label="Command" />
+        <input id="vim-cmd" bind:value={line} onkeydown={onCmd} oninput={() => { query = line; completion = 0; valueChosen = false; }} autocomplete="off" spellcheck="false" aria-label="Command" />
       </label>
     </div>
   {/if}
