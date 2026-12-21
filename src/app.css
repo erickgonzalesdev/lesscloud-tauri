@@ -181,5 +181,12 @@
 .help-panel { width: min(36rem, calc(100% - 2rem)); border: 1px solid var(--border); background: var(--background); padding: 1rem; }
 .help-head { display: flex; justify-content: space-between; font-weight: 600; }
 [data-nav]:focus { outline: 1px solid var(--foreground); outline-offset: 2px; }
+.northline-site { display: grid; gap: 1rem; }
+@media (min-width: 64rem) {
+  .northline-site { grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); align-items: start; }
+}
+.northline-preview { border: 1px solid var(--border); padding: 0.75rem; min-width: 0; }
+.northline-preview-head { margin: 0 0 0.5rem; font-size: 0.8125rem; font-weight: 600; }
+.northline-preview-frame { width: 100%; min-height: 28rem; border: 1px solid var(--border); background: var(--background); }
 .nav-row { display: grid; grid-template-columns: 1fr auto; gap: 0.75rem; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--border); padding: 0.45rem 0; color: inherit; font: inherit; cursor: pointer; }
 .nav-row[aria-current="true"], .nav-row:focus { background: var(--muted); }

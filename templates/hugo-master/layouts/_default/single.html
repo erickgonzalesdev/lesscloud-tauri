@@ -1,0 +1,56 @@
+{{ define "main" }}
+<section class="frame section">
+  {{- if eq .File.ContentBaseName "about" }}
+  <p class="kicker">About</p>
+  <h1>The story</h1>
+  <div class="prose" style="margin-top: 2rem;">
+    {{- $about := or site.Params.about .RawContent -}}
+    {{- range split $about "\n\n" }}
+      {{- with strings.TrimSpace . }}<p>{{ . }}</p>{{ end }}
+    {{- end }}
+  </div>
+  <p class="hero-actions">
+    <a class="cta" href="{{ "contact/" | relURL }}">{{ or site.Params.header.cta.text "Get in touch" }}</a>
+  </p>
+  {{- else if eq .File.ContentBaseName "services" }}
+  <p class="kicker">{{ or site.Params.sectionTitle "Services" }}</p>
+  <h1>{{ site.Title }}</h1>
+  <ol class="services" style="margin-top: 2.5rem;">
+    {{- range $i, $svc := site.Params.services }}
+    <li>
+      <span class="index">{{ printf "%02d" (add $i 1) }}</span>
+      <div>
+        <h3>{{ $svc.name }}</h3>
+        <p>{{ $svc.summary }}</p>
+      </div>
+    </li>
+    {{- end }}
+  </ol>
+  {{- else if eq .File.ContentBaseName "contact" }}
+  <p class="kicker">Contact</p>
+  <h1>{{ or site.Params.header.cta.text "Get in touch" }}</h1>
+  <dl class="facts" style="margin-top: 2rem;">
+    <div>
+      <dt>Email</dt>
+      <dd><a href="mailto:{{ site.Params.contact.email }}">{{ site.Params.contact.email }}</a></dd>
+    </div>
+    <div>
+      <dt>Phone</dt>
+      <dd><a href="tel:{{ replaceRE `[^\d+]` `` site.Params.contact.phone }}">{{ site.Params.contact.phone }}</a></dd>
+    </div>
+    <div>
+      <dt>Location</dt>
+      <dd>{{ site.Params.contact.address }}</dd>
+    </div>
+    <div>
+      <dt>Hours</dt>
+      <dd>{{ site.Params.contact.hours }}</dd>
+    </div>
+  </dl>
+  {{- else }}
+  <p class="kicker">Page</p>
+  <h1>{{ .Title }}</h1>
+  <div class="prose" style="margin-top: 2rem;">{{ .Content }}</div>
+  {{- end }}
+</section>
+{{ end }}

@@ -1,0 +1,28 @@
+{{ define "main" }}
+{{- $heading := or site.Params.headline site.Title -}}
+{{- $kicker := or site.Params.kicker site.Params.contact.address -}}
+<section class="frame hero">
+  {{ with $kicker }}<p class="kicker">{{ . }}</p>{{ end }}
+  <h1>{{ $heading }}</h1>
+  <p class="lede">{{ site.Params.tagline }}</p>
+  {{ with site.Params.intro }}<p class="intro">{{ . }}</p>{{ end }}
+  <p class="hero-actions">
+    <a class="cta" href="{{ with site.Params.header.cta.url }}{{ . | relURL }}{{ else }}{{ "contact/" | relURL }}{{ end }}">{{ or site.Params.header.cta.text "Get in touch" }}</a>
+  </p>
+</section>
+<hr class="rule">
+<section class="frame section" aria-labelledby="work-heading">
+  <h2 id="work-heading">{{ or site.Params.sectionTitle "Work" }}</h2>
+  <ol class="services">
+    {{- range $i, $svc := site.Params.services }}
+    <li>
+      <span class="index">{{ printf "%02d" (add $i 1) }}</span>
+      <div>
+        <h3>{{ $svc.name }}</h3>
+        <p>{{ $svc.summary }}</p>
+      </div>
+    </li>
+    {{- end }}
+  </ol>
+</section>
+{{ end }}

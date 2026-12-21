@@ -1,0 +1,13 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ if .IsHome }}{{ site.Title }}{{ else }}{{ .Title }} · {{ site.Title }}{{ end }}</title>
+<meta name="description" content="{{ with site.Params.description }}{{ . }}{{ else }}{{ site.Params.tagline }}{{ end }}">
+<meta name="theme-color" content="{{ with site.Params.colors.background }}{{ . }}{{ else }}#fafafa{{ end }}">
+<link rel="icon" href="{{ "favicon.svg" | relURL }}" type="image/svg+xml">
+<link rel="canonical" href="{{ .Permalink }}">
+{{- with site.Params.typography.font -}}
+  {{- if not (findRE `(?i)helvetica|arial|system` .) -}}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family={{ replace . " " "+" }}:wght@400;600;700&display=swap">
+  {{- end -}}
+{{- end }}
+<link rel="stylesheet" href="{{ "css/site.css" | relURL }}">

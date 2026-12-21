@@ -1,0 +1,88 @@
+# Northline site config — Hugo theme conventions
+# (:title, :params.theme.mode, :params.colors.primary, :params.layout.spacing, …)
+baseURL = "/preview/local/"
+title = "Untitled site"
+languageCode = "en-us"
+disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
+publishDir = "dist"
+canonifyURLs = false
+relativeURLs = false
+
+[params]
+  description = ""
+  tagline = "A careful local practice online."
+  headline = ""
+  kicker = ""
+  intro = ""
+  about = "This site was scaffolded in Northline for a local business engagement."
+  sectionTitle = "Work"
+
+[params.author]
+  name = ""
+  email = ""
+
+[params.contact]
+  email = ""
+  phone = ""
+  address = ""
+  hours = ""
+
+[params.theme]
+  # light | dark | auto  (Book BookTheme · Stack colorScheme · Blox theme.mode)
+  mode = "light"
+
+[params.colors]
+  primary = "#171717"
+  background = ""
+  foreground = ""
+  muted = ""
+  border = ""
+  surface = ""
+  link = ""
+
+[params.typography]
+  font = ""
+  fontSize = ""
+  lineHeight = ""
+  letterSpacing = ""
+
+[params.layout]
+  # compact | comfortable | spacious  (HugoBlox layout.spacing)
+  spacing = ""
+  radius = ""
+  maxWidth = ""
+  padding = ""
+  heroPad = ""
+  align = ""
+
+[params.header]
+  [params.header.cta]
+    text = "Get in touch"
+    url = "/contact/"
+
+[params.footer]
+  text = ""
+
+[[params.services]]
+  name = "Services"
+  summary = "Describe the work."
+
+[[menu.main]]
+  name = "Home"
+  url = "/"
+  weight = 1
+
+[[menu.main]]
+  name = "Services"
+  url = "/services/"
+  weight = 2
+
+[[menu.main]]
+  name = "About"
+  url = "/about/"
+  weight = 3
+
+[[menu.main]]
+  name = "Contact"
+  url = "/contact/"
+  weight = 4

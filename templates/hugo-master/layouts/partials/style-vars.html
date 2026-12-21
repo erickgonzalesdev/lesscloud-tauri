@@ -1,0 +1,23 @@
+{{- $c := site.Params.colors -}}
+{{- $t := site.Params.typography -}}
+{{- $l := site.Params.layout -}}
+{{- $vars := slice (printf "--accent: %s" (or $c.primary "#171717")) -}}
+{{- $font := $t.font -}}
+{{- if $font -}}
+  {{- /* CSS \22 = " — avoids HTML entity-escaping of quotes inside <style> */ -}}
+  {{- $vars = $vars | append (printf `--font-sans: \22%s\22, system-ui, -apple-system, \22Segoe UI\22, Roboto, \22Helvetica Neue\22, Arial, \22Noto Sans\22, sans-serif` $font) -}}
+{{- end -}}
+{{- with $c.background }}{{ $vars = $vars | append (printf "--bg: %s" .) }}{{ end -}}
+{{- with $c.foreground }}{{ $vars = $vars | append (printf "--ink: %s" .) }}{{ end -}}
+{{- with $c.muted }}{{ $vars = $vars | append (printf "--muted: %s" .) }}{{ end -}}
+{{- with $c.border }}{{ $vars = $vars | append (printf "--line: %s" .) }}{{ end -}}
+{{- with $c.surface }}{{ $vars = $vars | append (printf "--paper: %s" .) }}{{ end -}}
+{{- with $c.link }}{{ $vars = $vars | append (printf "--link: %s" .) }}{{ end -}}
+{{- with $t.fontSize }}{{ $vars = $vars | append (printf "--body-size: %s" .) }}{{ end -}}
+{{- with $l.padding }}{{ $vars = $vars | append (printf "--frame-pad: %s" .) }}{{ end -}}
+{{- with $l.maxWidth }}{{ $vars = $vars | append (printf "--max: %s" .) }}{{ end -}}
+{{- with $t.lineHeight }}{{ $vars = $vars | append (printf "--leading: %s" .) }}{{ end -}}
+{{- with $t.letterSpacing }}{{ $vars = $vars | append (printf "--tracking: %s" .) }}{{ end -}}
+{{- with $l.heroPad }}{{ $vars = $vars | append (printf "--hero-pad: %s" .) }}{{ end -}}
+{{- with $l.radius }}{{ $vars = $vars | append (printf "--radius: %s" .) }}{{ end -}}
+{{- delimit $vars "; " -}}

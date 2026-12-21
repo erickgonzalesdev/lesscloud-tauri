@@ -69,10 +69,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/sites/:id", get(show_site).put(save_site))
         .route("/api/sites/:id/files", get(site_files))
         .route("/api/sites/:id/file", get(site_file).put(save_site_file))
+        .route("/api/sites/:id/build", post(build_site))
         .route("/preview/:id", get(preview_home))
         .route("/preview/:id/", get(preview_home))
-        .route("/preview/:id/:page", get(preview_page))
-        .route("/preview/:id/:page/", get(preview_page))
+        .route("/preview/:id/*path", get(preview_file))
         .route("/api/songs", get(list_songs).post(create_song))
         .route("/api/songs/:id", get(show_song).put(save_song))
         .route("/api/trainer/progress", get(read_progress).put(save_progress))
@@ -96,10 +96,10 @@ pub fn service_router(state: AppState, service: &str) -> Router {
             .route("/api/sites/:id", get(show_site).put(save_site))
             .route("/api/sites/:id/files", get(site_files))
             .route("/api/sites/:id/file", get(site_file).put(save_site_file))
+            .route("/api/sites/:id/build", post(build_site))
             .route("/preview/:id", get(preview_home))
             .route("/preview/:id/", get(preview_home))
-            .route("/preview/:id/:page", get(preview_page))
-            .route("/preview/:id/:page/", get(preview_page)),
+            .route("/preview/:id/*path", get(preview_file)),
         "trainer" => router.route("/api/trainer/progress", get(read_progress).put(save_progress)),
         "grid-synth" => router
             .route("/api/songs", get(list_songs).post(create_song))
@@ -451,8 +451,22 @@ async fn save_site(
         return blocked;
     }
     match state.workshop.sites.save(&id, site) {
-        Ok(Some(site)) => Json(site).into_response(),
+        Ok(Some(_)) => match state.workshop.sites.build(&id) {
+            Ok(site) => Json(site).into_response(),
+            Err(err) => (StatusCode::UNPROCESSABLE_ENTITY, err).into_response(),
+        },
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(err) => (StatusCode::UNPROCESSABLE_ENTITY, err).into_response(),
+    }
+}
+
+async fn build_site(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    if let Some(blocked) = blocked(&state) {
+        return blocked;
+    }
+    match state.workshop.sites.build(&id) {
+        Ok(site) => Json(site).into_response(),
+        Err(err) if err == "Unknown site." => StatusCode::NOT_FOUND.into_response(),
         Err(err) => (StatusCode::UNPROCESSABLE_ENTITY, err).into_response(),
     }
 }
@@ -461,11 +475,11 @@ async fn preview_home(State(state): State<Arc<AppState>>, Path(id): Path<String>
     preview(&state, &id, "")
 }
 
-async fn preview_page(
+async fn preview_file(
     State(state): State<Arc<AppState>>,
-    Path((id, page)): Path<(String, String)>,
+    Path((id, path)): Path<(String, String)>,
 ) -> Response {
-    preview(&state, &id, page.trim_end_matches('/'))
+    preview(&state, &id, &path)
 }
 
 fn preview(state: &AppState, id: &str, page: &str) -> Response {
@@ -473,7 +487,11 @@ fn preview(state: &AppState, id: &str, page: &str) -> Response {
         return blocked;
     }
     match state.workshop.sites.preview(id, page) {
-        Ok(Some(html)) => ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response(),
+        Ok(Some(file)) => (
+            [(header::CONTENT_TYPE, file.content_type)],
+            file.body,
+        )
+            .into_response(),
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response(),
     }

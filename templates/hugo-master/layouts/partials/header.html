@@ -1,0 +1,8 @@
+<header class="frame mast">
+  <a class="brand" href="{{ site.Home.RelPermalink }}">{{ site.Title }}</a>
+  <nav class="nav" aria-label="Primary">
+    {{- range site.Menus.main }}
+    <a href="{{ .URL | relURL }}">{{ .Name }}</a>
+    {{- end }}
+  </nav>
+</header>

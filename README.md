@@ -14,6 +14,8 @@ cargo run -p panel
 
 Open http://127.0.0.1:8080. The top bar shows the mode, the name, the message, the host status, and the clock. The homepage is a fixed status dashboard arranged as named blocks: Host, Performance, Network, Services, and Inventory. On a wide page the blocks sit in a grid; on a narrow page they stack. CPU, memory, and disk percents also show a text bar. `:` opens the command bar at the bottom, Escape closes it, `f` shows hints, and `j`/`k` move the selection. Pages open by command.
 
+Northline is command-first. `:build` runs Hugo into the site preview, `:preview` reloads or toggles the inline pane, and `:set`, `:get`, and `:fields` edit site fields. Keys such as `b` and `p` run those same commands. Hugo must be on the host; the panel image includes it.
+
 For UI work, run the panel and Vite together:
 
 ```

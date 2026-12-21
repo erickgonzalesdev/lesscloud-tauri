@@ -1,0 +1,4 @@
+<footer class="frame foot">
+  <p>{{ with site.Params.footer.text }}{{ . }}{{ else }}{{ with site.Copyright }}{{ . }}{{ else }}Static HTML, no third-party scripts.{{ end }}{{ end }}</p>
+  <p>{{ site.Params.contact.address }}</p>
+</footer>

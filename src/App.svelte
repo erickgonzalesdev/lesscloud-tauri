@@ -108,6 +108,22 @@
         { name: "theme", desc: ":theme light|dark|system", values: themeValues },
         { name: "help", desc: "Key help" },
       ];
+      if (hostApp === "website-builder") {
+        list.unshift(
+          { name: "write", desc: "Save file / content / ops", aliases: ["w"] },
+          { name: "build", desc: "Build Hugo preview", aliases: ["b"] },
+          { name: "preview", desc: "Reload or toggle preview", aliases: ["p"] },
+          { name: "desk", desc: "Sites desk", aliases: ["sites", "q"] },
+          { name: "new", desc: "Name a new site" },
+          { name: "edit", desc: ":e path — open a source file", aliases: ["e"] },
+          { name: "set", desc: ":set field value" },
+          { name: "get", desc: ":get field" },
+          { name: "fields", desc: "List site fields", aliases: ["settings"] },
+          { name: "source", desc: "Source view" },
+          { name: "content", desc: "Content view" },
+          { name: "ops", desc: "Ops view" },
+        );
+      }
       if (hostApp === "grid-synth") {
         list.unshift(
           { name: "pattern", desc: "Pattern" },

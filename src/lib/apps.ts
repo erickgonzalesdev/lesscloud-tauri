@@ -28,6 +28,12 @@ export type Site = {
   services: string;
   contact: string;
   updated_at: number;
+  theme_mode: string;
+  primary: string;
+  font: string;
+  spacing: string;
+  align: string;
+  built: boolean;
 };
 
 export type Step = { n: string; i: number; v: number; fx: string };
