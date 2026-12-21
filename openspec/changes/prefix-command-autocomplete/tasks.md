@@ -19,8 +19,8 @@
 
 - [x] 3.1 Run `npm test` and verify the existing tests pass
 - [x] 3.2 On the local panel, type `:launch ` and confirm the list suggests the host services
-- [ ] 3.3 On the current Railway panel, type `:launch ` and confirm the list suggests the services on that deploy
-- [ ] 3.4 Run `openspec validate prefix-command-autocomplete --strict` and confirm the change validates
+- [x] 3.3 On the current Railway panel, type `:launch ` and confirm the list suggests the services on that deploy
+- [x] 3.4 Run `openspec validate prefix-command-autocomplete --strict` and confirm the change validates
 
 ## Workflow follow-up
 
