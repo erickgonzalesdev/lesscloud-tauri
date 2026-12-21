@@ -17,7 +17,7 @@
 
 - [x] 3.1 Make `:launch`, Open, and `o` open a running app or service in a new tab and leave the panel tab on the service page, and verify the panel bar stays in the original tab
 - [x] 3.2 Open the published port when the browser can reach it, and verify a local Docker launch of grid-synth opens that port
-- [ ] 3.3 On the current Railway test deploy, open the app tab on the panel's public address, and verify that tab shows the app without the panel bar
+- [x] 3.3 On the current Railway test deploy, open the app tab on the panel's public address, and verify that tab shows the app without the panel bar
 - [x] 3.4 Make `:launch` with no name use the selected service, and verify a stopped service stays on the panel and is reported as stopped
 - [x] 3.5 After `:deploy`, show the new service page, and verify launch is a separate step
 
@@ -32,7 +32,7 @@
 
 - [x] 5.1 Run the panel tests and verify they pass
 - [x] 5.2 On the local Docker panel, open `:grid-synth`, launch grid-synth, and verify the service page and the app tab
-- [ ] 5.3 Check the current Railway panel address and verify launch opens an app tab on that address
+- [x] 5.3 Check the current Railway panel address and verify launch opens an app tab on that address
 
 ## Workflow follow-up
 
