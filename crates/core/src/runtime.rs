@@ -116,6 +116,7 @@ impl Runtime {
             engine: Mutex::new(engine),
             live: Mutex::new(BTreeMap::new()),
         });
+        runtime.remember_install()?;
         runtime.seed()?;
         runtime.migrate_legacy();
         let _ = runtime.start_desired().await;
@@ -714,18 +715,63 @@ impl Runtime {
             .map_err(|err| err.to_string())
     }
 
+    fn remember_install(&self) -> std::io::Result<()> {
+        let path = self.root.join("install");
+        if path.is_file() {
+            return Ok(());
+        }
+        fs::write(path, install_ids_from_env().join("\n"))
+    }
+
+    fn install_ids(&self) -> Vec<String> {
+        let path = self.root.join("install");
+        if let Ok(raw) = fs::read_to_string(path) {
+            let ids: Vec<String> = raw
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(str::to_string)
+                .collect();
+            if !ids.is_empty() {
+                return ids;
+            }
+        }
+        install_ids_from_env()
+    }
+
+    pub fn catalog_entry(id: &str) -> Option<(&'static str, &'static str, &'static str, u16)> {
+        catalog_apps().into_iter().find(|item| item.0 == id)
+    }
+
+    pub async fn install(&self, id: &str) -> Result<ServiceStatus, String> {
+        let Some((id, name, path, port)) = Self::catalog_entry(id) else {
+            return Err("No such catalog app.".into());
+        };
+        if self.spec(id).is_none() {
+            self.write_catalog(id, name, path, port)
+                .map_err(|err| err.to_string())?;
+        }
+        let mut ids = self.install_ids();
+        if !ids.iter().any(|item| item == id) {
+            ids.push(id.to_string());
+            fs::write(self.root.join("install"), ids.join("\n")).map_err(|err| err.to_string())?;
+        }
+        self.start(id).await
+    }
+
     fn seed(&self) -> std::io::Result<()> {
-        let image = std::env::var("LESSCLOUD_IMAGE").unwrap_or_else(|_| "lesscloud-panel:latest".into());
-        let catalog = [
-            ("lessorg", "lessorg", "/lessorg", 9101),
-            ("website-builder", "Northline", "/website-builder", 9102),
-            ("trainer", "trainer", "/trainer", 9103),
-            ("grid-synth", "grid-synth", "/grid-synth", 9104),
-        ];
-        for (id, name, path, port) in catalog {
-            if self.spec(id).is_some() {
+        let wanted = self.install_ids();
+        for (id, name, path, port) in catalog_apps() {
+            if !wanted.iter().any(|item| item == id) || self.spec(id).is_some() {
                 continue;
             }
+            self.write_catalog(id, name, path, port)?;
+        }
+        Ok(())
+    }
+
+    fn write_catalog(&self, id: &str, name: &str, path: &str, port: u16) -> std::io::Result<()> {
+            let image = std::env::var("LESSCLOUD_IMAGE").unwrap_or_else(|_| "lesscloud-panel:latest".into());
             let service = Service {
                 id: id.into(),
                 name: name.into(),
@@ -747,8 +793,7 @@ impl Runtime {
             };
             self.write_spec(&service).map_err(std::io::Error::other)?;
             self.write_compose(&service).map_err(std::io::Error::other)?;
-        }
-        Ok(())
+            Ok(())
     }
 
     fn migrate_legacy(&self) {
@@ -906,6 +951,28 @@ fn path_belongs(path: &str, service: &Service) -> bool {
     }
 }
 
+fn catalog_apps() -> [(&'static str, &'static str, &'static str, u16); 4] {
+    [
+        ("lessorg", "lessorg", "/lessorg", 9101),
+        ("website-builder", "Northline", "/website-builder", 9102),
+        ("trainer", "trainer", "/trainer", 9103),
+        ("grid-synth", "grid-synth", "/grid-synth", 9104),
+    ]
+}
+
+fn install_ids_from_env() -> Vec<String> {
+    let raw = std::env::var("LESSCLOUD_INSTALL").unwrap_or_default();
+    let raw = raw.trim();
+    if raw.is_empty() || raw == "all" || raw == "suite" {
+        return catalog_apps().iter().map(|item| item.0.to_string()).collect();
+    }
+    raw.split(',')
+        .map(str::trim)
+        .filter(|id| catalog_apps().iter().any(|item| item.0 == *id))
+        .map(str::to_string)
+        .collect()
+}
+
 fn container_name(id: &str) -> String {
     format!("lesscloud-{id}")
 }
@@ -953,5 +1020,27 @@ mod tests {
     fn catalog_ids_are_valid() {
         assert!(valid_id("website-builder"));
         assert!(!valid_id("Not Valid"));
+    }
+
+    #[tokio::test]
+    async fn individual_install_then_adds_another_app() {
+        let dir = tempfile::tempdir().unwrap();
+        std::env::set_var("DOCKER_HOST", "/tmp/lesscloud-missing-docker.sock");
+        fs::write(dir.path().join("install"), "grid-synth\n").unwrap();
+        let runtime = Runtime::boot(
+            dir.path().to_path_buf(),
+            PathBuf::from("/bin/false"),
+            PathBuf::from("dist"),
+        )
+        .await
+        .unwrap();
+        let ids: Vec<String> = runtime.list_specs().into_iter().map(|service| service.id).collect();
+        assert_eq!(ids, vec!["grid-synth".to_string()]);
+        runtime.install("lessorg").await.unwrap();
+        let mut ids: Vec<String> = runtime.list_specs().into_iter().map(|service| service.id).collect();
+        ids.sort();
+        assert_eq!(ids, vec!["grid-synth".to_string(), "lessorg".to_string()]);
+        let _ = runtime.stop("grid-synth").await;
+        let _ = runtime.stop("lessorg").await;
     }
 }

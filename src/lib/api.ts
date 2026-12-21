@@ -124,6 +124,14 @@ export const api = {
   images: () => get<ImageRow[]>("/api/images"),
   pull: (image: string) => send<{ detail: string }>("/api/images/pull", "POST", { image }),
   volumes: () => get<VolumeRow[]>("/api/volumes"),
+  host: () => get<{ kind: string; id?: string; path?: string }>("/api/host"),
+  launch: async (id: string) => {
+    const response = await fetch(`/api/services/${id}/launch`);
+    const text = await response.text();
+    if (!response.ok) throw new Error(text || `${id} is stopped`);
+    return JSON.parse(text) as { url: string };
+  },
+  install: (id: string) => send<ServiceStatus>("/api/services/install", "POST", { id }),
 };
 
 export function statusLine(host: Snapshot): string {

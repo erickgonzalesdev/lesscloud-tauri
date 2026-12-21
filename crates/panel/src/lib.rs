@@ -26,6 +26,7 @@ pub struct AppState {
     pub dist: PathBuf,
     pub workshop: Arc<Workshop>,
     pub host: Option<Arc<Runtime>>,
+    pub service: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -54,6 +55,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/services/:id/restart", post(service_restart))
         .route("/api/services/:id/logs", get(service_logs))
         .route("/api/services/:id/compose", get(service_compose))
+        .route("/api/services/:id/launch", get(service_launch))
+        .route("/api/services/install", post(service_install))
+        .route("/api/host", get(host_kind))
         .route("/api/containers", get(container_list))
         .route("/api/images", get(image_list))
         .route("/api/images/pull", post(image_pull))
@@ -78,7 +82,10 @@ pub fn router(state: AppState) -> Router {
 }
 
 pub fn service_router(state: AppState, service: &str) -> Router {
-    let router = Router::new().route("/up", get(health));
+    let router = Router::new()
+        .route("/up", get(health))
+        .route("/api/license", get(license_status))
+        .route("/api/host", get(service_host));
     let router = match service {
         "lessorg" => router
             .route("/api/lessorg", get(outline))
@@ -99,7 +106,34 @@ pub fn service_router(state: AppState, service: &str) -> Router {
             .route("/api/songs/:id", get(show_song).put(save_song)),
         _ => router,
     };
-    router.with_state(Arc::new(state))
+    router
+        .fallback(service_spa)
+        .with_state(Arc::new(AppState {
+        license: state.license,
+        dist: state.dist,
+        workshop: state.workshop,
+        host: None,
+        service: Some(service.to_string()),
+    }))
+}
+
+async fn host_kind() -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "kind": "panel" }))
+}
+
+async fn service_host(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
+    let id = state.service.clone().unwrap_or_default();
+    let path = lesscloud_core::runtime::Runtime::catalog_entry(&id)
+        .map(|item| item.2)
+        .unwrap_or("/");
+    Json(serde_json::json!({ "kind": "app", "id": id, "path": path }))
+}
+
+async fn service_spa(State(state): State<Arc<AppState>>, uri: Uri) -> Response {
+    if uri.path().starts_with("/api/") {
+        return (StatusCode::NOT_FOUND, "That API is not in this app.").into_response();
+    }
+    spa(State(state), uri).await
 }
 
 async fn spa(State(state): State<Arc<AppState>>, uri: Uri) -> Response {
@@ -161,6 +195,7 @@ pub async fn serve(addr: SocketAddr, dist: PathBuf) -> std::io::Result<()> {
         dist,
         workshop: Arc::new(workshop),
         host: Some(host),
+        service: None,
     };
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, router(state)).await
@@ -175,6 +210,7 @@ pub async fn serve_service(addr: SocketAddr, dist: PathBuf, service: String) -> 
         dist,
         workshop: Arc::new(workshop),
         host: None,
+        service: Some(service.clone()),
     };
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, service_router(state, &service)).await
@@ -712,6 +748,76 @@ async fn service_restart(State(state): State<Arc<AppState>>, Path(id): Path<Stri
     service_action(state, id, "restart").await
 }
 
+#[derive(Deserialize)]
+struct InstallBody {
+    id: String,
+}
+
+async fn service_install(State(state): State<Arc<AppState>>, Json(body): Json<InstallBody>) -> Response {
+    if let Some(blocked) = blocked(&state) {
+        return blocked;
+    }
+    let runtime = match runtime(&state) {
+        Ok(runtime) => runtime,
+        Err(response) => return response,
+    };
+    match runtime.install(body.id.trim()).await {
+        Ok(status) => (StatusCode::CREATED, Json(status)).into_response(),
+        Err(err) => (StatusCode::UNPROCESSABLE_ENTITY, err).into_response(),
+    }
+}
+
+async fn service_launch(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    request: Request,
+) -> Response {
+    if let Some(blocked) = blocked(&state) {
+        return blocked;
+    }
+    let runtime = match runtime(&state) {
+        Ok(runtime) => runtime,
+        Err(response) => return response,
+    };
+    let Some(status) = runtime.status(&id).await else {
+        return (StatusCode::NOT_FOUND, "No such service.").into_response();
+    };
+    if status.state != "running" {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("{} is stopped", status.service.name),
+        )
+            .into_response();
+    }
+    let host = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("127.0.0.1");
+    let hostname = host.split(':').next().unwrap_or(host);
+    let port = status.service.ports.first().map(|port| port.host).unwrap_or(0);
+    let app_path = if status.service.path.is_empty() {
+        "/".to_string()
+    } else {
+        status.service.path.clone()
+    };
+    let url = if local_host(hostname) && port > 0 {
+        format!("http://{hostname}:{port}{app_path}")
+    } else {
+        format!("/launch/{id}")
+    };
+    Json(serde_json::json!({ "url": url })).into_response()
+}
+
+fn local_host(hostname: &str) -> bool {
+    hostname == "localhost"
+        || hostname == "127.0.0.1"
+        || hostname == "::1"
+        || hostname.starts_with("10.")
+        || hostname.starts_with("192.168.")
+        || hostname.starts_with("172.")
+}
+
 async fn service_action(state: Arc<AppState>, id: String, action: &str) -> Response {
     if let Some(blocked) = blocked(&state) {
         return blocked;
@@ -829,6 +935,75 @@ async fn volume_list(State(state): State<Arc<AppState>>) -> Response {
     }
 }
 
+async fn launch_page(runtime: &Runtime, id: &str, path: &str, request: Request) -> Response {
+    let Some(status) = runtime.status(id).await else {
+        return (StatusCode::NOT_FOUND, "No such service.").into_response();
+    };
+    if status.state != "running" {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("{} is stopped", status.service.name),
+        )
+            .into_response();
+    }
+    let Some(base) = runtime.upstream(id).await else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("{} is stopped", status.service.name),
+        )
+            .into_response();
+    };
+    let suffix = path.strip_prefix(&format!("/launch/{id}")).unwrap_or("");
+    let target = if suffix.starts_with("/assets/") || suffix == "/favicon.svg" {
+        suffix.to_string()
+    } else if status.service.catalog {
+        let root = if status.service.path.is_empty() {
+            "/"
+        } else {
+            status.service.path.as_str()
+        };
+        if suffix.is_empty() || suffix == "/" {
+            root.to_string()
+        } else {
+            format!("{root}{suffix}")
+        }
+    } else if suffix.is_empty() {
+        "/".to_string()
+    } else {
+        suffix.to_string()
+    };
+    let query = request
+        .uri()
+        .query()
+        .map(|query| format!("?{query}"))
+        .unwrap_or_default();
+    let url = format!("{base}{target}{query}");
+    match reqwest::Client::new().get(url).send().await {
+        Ok(response) => {
+            let status = StatusCode::from_u16(response.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+            let content_type = response
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("application/octet-stream")
+                .to_string();
+            let body = rewrite_launch_assets(id, &content_type, response.bytes().await.unwrap_or_default());
+            (status, [(header::CONTENT_TYPE, content_type)], Body::from(body)).into_response()
+        }
+        Err(_) => (StatusCode::BAD_GATEWAY, format!("{id} did not answer")).into_response(),
+    }
+}
+
+fn rewrite_launch_assets(id: &str, content_type: &str, body: axum::body::Bytes) -> Vec<u8> {
+    if !(content_type.contains("text/html") || content_type.contains("text/css")) {
+        return body.to_vec();
+    }
+    let text = String::from_utf8_lossy(&body);
+    text.replace("/assets/", &format!("/launch/{id}/assets/"))
+        .replace("/favicon.svg", &format!("/launch/{id}/favicon.svg"))
+        .into_bytes()
+}
+
 async fn proxy_service(State(state): State<Arc<AppState>>, request: Request, next: Next) -> Response {
     let Some(runtime) = state.host.as_ref() else {
         return next.run(request).await;
@@ -837,6 +1012,10 @@ async fn proxy_service(State(state): State<Arc<AppState>>, request: Request, nex
         return next.run(request).await;
     }
     let path = request.uri().path().to_string();
+    if let Some(rest) = path.strip_prefix("/launch/") {
+        let id = rest.split('/').next().unwrap_or("").to_string();
+        return launch_page(runtime, &id, &path, request).await;
+    }
     let Some(id) = runtime.service_for_path(&path) else {
         return next.run(request).await;
     };

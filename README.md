@@ -21,7 +21,15 @@ cargo run -p panel
 npm run dev
 ```
 
-The panel is the host for suite services. When the Docker socket is reachable, deploy creates a container, publishes the port, mounts the volume, and writes `compose.yaml` beside the service. When Docker is not available, the same services run as supervised processes. lessorg, Northline, trainer, and grid-synth start with the panel. `:deploy id image port` creates a service, `s`/`x`/`r` start, stop, and restart the selected service, and the service page shows logs and the compose file. App data lives under `storage/data/services`, or `LESSCLOUD_DATA`. Storage and network are read from this machine. Mount `/var/run/docker.sock` to use the Docker engine. A service container listens on every interface so the published port answers; a supervised process stays on loopback.
+The panel is the host for suite services. When the Docker socket is reachable, deploy creates a container, publishes the port, mounts the volume, and writes `compose.yaml` beside the service. When Docker is not available, the same services run as supervised processes. lessorg, Northline, trainer, and grid-synth start with the panel. Set `LESSCLOUD_INSTALL=grid-synth` before the first start to install only that app. `:install lessorg` adds another catalog app later.
+
+Run one catalog app by itself:
+
+```
+LESSCLOUD_DEV=1 PORT=9104 PANEL_DIST=dist LESSCLOUD_DATA=/tmp/grid-synth cargo run -p panel -- --service grid-synth
+```
+
+Open http://127.0.0.1:9104/grid-synth. The app serves its own page. `:grid-synth` on the panel opens the service page. `:launch grid-synth` opens the app in a new tab. `:deploy id image port` creates a service, `s`/`x`/`r` start, stop, and restart the selected service, and the service page shows logs and the compose file. App data lives under `storage/data/services`, or `LESSCLOUD_DATA`. Storage and network are read from this machine. Mount `/var/run/docker.sock` to use the Docker engine. A service container listens on every interface so the published port answers; a supervised process stays on loopback.
 
 ```
 npm test

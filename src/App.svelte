@@ -58,13 +58,45 @@
   let pullName = $state("");
   let compose = $state("");
 
-  const inApp = $derived(
-    path.startsWith("/lessorg") ||
-      path.startsWith("/website-builder") ||
-      path.startsWith("/trainer") ||
-      path.startsWith("/grid-synth"),
-  );
-  const serviceId = $derived(path.startsWith("/apps/") ? path.slice(6).split("/")[0] : "");
+  const appPaths: Record<string, string> = {
+    "/lessorg": "lessorg",
+    "/website-builder": "website-builder",
+    "/trainer": "trainer",
+    "/grid-synth": "grid-synth",
+  };
+  let hostedApp = $state("");
+  const launchId = $derived(path.startsWith("/launch/") ? path.slice(8).split("/")[0] : "");
+  const hostApp = $derived(launchId || hostedApp);
+  const inApp = $derived(Boolean(hostApp));
+  const appPath = $derived(launchId ? path.replace(`/launch/${launchId}`, appRoot(launchId)) : path);
+  const serviceId = $derived.by(() => {
+    if (hostApp) return "";
+    if (path.startsWith("/apps/")) return path.slice(6).split("/")[0];
+    for (const [prefix, id] of Object.entries(appPaths)) {
+      if (path === prefix || path.startsWith(`${prefix}/`)) return id;
+    }
+    return "";
+  });
+  const shellTags = $derived.by(() => {
+    if (!hostApp) return tags;
+    const href = (path: string) => (launchId ? launchHref(launchId, path) : path);
+    if (hostApp === "grid-synth") {
+      return [
+        { key: "1", name: "pattern", href: href("/grid-synth") },
+        { key: "2", name: "instrument", href: href("/grid-synth/instrument") },
+        { key: "3", name: "order", href: href("/grid-synth/order") },
+        { key: "4", name: "songs", href: href("/grid-synth/songs") },
+      ];
+    }
+    if (hostApp === "lessorg") {
+      return [
+        { key: "1", name: "outline", href: href("/lessorg") },
+        { key: "2", name: "tags", href: href("/lessorg/tags") },
+      ];
+    }
+    if (hostApp === "website-builder") return [{ key: "1", name: "sites", href: href("/website-builder") }];
+    return [{ key: "1", name: "trainer", href: href("/trainer") }];
+  });
   const barStatus = $derived.by(() => {
     const parts: string[] = [];
     if (overview) parts.push(statusLine(overview.host));
@@ -75,6 +107,21 @@
   });
 
   const commands = $derived.by((): Command[] => {
+    if (hostApp) {
+      const list: Command[] = [
+        { name: "theme", desc: ":theme light|dark|system" },
+        { name: "help", desc: "Key help" },
+      ];
+      if (hostApp === "grid-synth") {
+        list.unshift(
+          { name: "pattern", desc: "Pattern" },
+          { name: "instrument", desc: "Instrument" },
+          { name: "order", desc: "Order" },
+          { name: "songs", desc: "Songs" },
+        );
+      }
+      return list;
+    }
     const list: Command[] = [
       { name: "instance", desc: "Instance overview", aliases: ["home"] },
       { name: "apps", desc: "Services on this host" },
@@ -84,10 +131,12 @@
       { name: "containers", desc: "Containers" },
       { name: "images", desc: "Images" },
       { name: "volumes", desc: "Volumes" },
-      { name: "lessorg", desc: "Open lessorg" },
-      { name: "northline", desc: "Open Northline", aliases: ["website-builder"] },
-      { name: "trainer", desc: "Open trainer" },
-      { name: "grid-synth", desc: "Open grid-synth" },
+      { name: "lessorg", desc: "lessorg service page" },
+      { name: "northline", desc: "Northline service page", aliases: ["website-builder"] },
+      { name: "trainer", desc: "trainer service page" },
+      { name: "grid-synth", desc: "grid-synth service page" },
+      { name: "launch", desc: ":launch [service]" },
+      { name: "install", desc: ":install app" },
       { name: "start", desc: ":start [service]" },
       { name: "stop", desc: ":stop [service]" },
       { name: "restart", desc: ":restart [service]" },
@@ -110,11 +159,24 @@
     document.documentElement.classList.toggle("dark", dark);
   }
 
+  function appRoot(id: string) {
+    if (id === "website-builder") return "/website-builder";
+    return `/${id}`;
+  }
+
+  function launchHref(id: string, href: string) {
+    const root = appRoot(id);
+    if (href === root || href === `${root}/`) return `/launch/${id}`;
+    if (href.startsWith(`${root}/`)) return `/launch/${id}${href.slice(root.length)}`;
+    return href;
+  }
+
   function go(href: string, event?: MouseEvent) {
     if (event) {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
       event.preventDefault();
     }
+    if (launchId && href.startsWith("/")) href = launchHref(launchId, href);
     history.pushState({}, "", href);
     path = href;
     notice = "";
@@ -128,6 +190,21 @@
     try {
       license = await api.license();
       if (!license.allowed) return;
+      if (!hostedApp && !launchId) {
+        const host = await api.host();
+        if (host.kind === "app" && host.id) {
+          hostedApp = host.id;
+          if (path === "/") {
+            const root = host.path || appRoot(host.id);
+            history.replaceState({}, "", root);
+            path = root;
+          }
+        }
+      }
+      if (hostedApp || launchId) {
+        document.title = `${hostApp} · lesscloud`;
+        return;
+      }
       overview = await api.overview();
       engine = await api.engine();
       services = await api.services();
@@ -166,6 +243,20 @@
     return active?.dataset.id || serviceId || services[0]?.id || "";
   }
 
+  async function launch(id: string) {
+    if (!id) return "No service selected.";
+    try {
+      const result = await api.launch(id);
+      window.open(result.url, "_blank", "noopener");
+      notice = `launch ${id}`;
+      return `launch ${id}`;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "The service is stopped.";
+      notice = message;
+      return message;
+    }
+  }
+
   async function act(action: "start" | "stop" | "restart", id: string) {
     if (!id) return "No service selected.";
     notice = `${action} ${id}`;
@@ -184,6 +275,14 @@
   async function run(raw: string): Promise<string | void> {
     const [cmd, ...rest] = raw.split(/\s+/);
     const arg = rest.join(" ");
+    if (hostApp) {
+      if (cmd === "theme" && (arg === "light" || arg === "dark" || arg === "system")) {
+        applyTheme(arg);
+        return `theme ${arg}`;
+      }
+      if (cmd === "help") return "Press ? for keys.";
+      return `unknown ${cmd}`;
+    }
     const routes: Record<string, string> = {
       instance: "/",
       home: "/",
@@ -194,25 +293,12 @@
       containers: "/containers",
       images: "/images",
       volumes: "/volumes",
-      lessorg: "/lessorg",
-      northline: "/website-builder",
-      "website-builder": "/website-builder",
-      trainer: "/trainer",
-      "grid-synth": "/grid-synth",
+      lessorg: "/apps/lessorg",
+      northline: "/apps/website-builder",
+      "website-builder": "/apps/website-builder",
+      trainer: "/apps/trainer",
+      "grid-synth": "/apps/grid-synth",
     };
-    if (routes[cmd]) {
-      go(routes[cmd]);
-      return;
-    }
-    if (services.some((item) => item.id === cmd)) {
-      go(`/apps/${cmd}`);
-      return;
-    }
-    if (cmd === "start" || cmd === "stop" || cmd === "restart") return act(cmd, arg || selectedId());
-    if (cmd === "logs") {
-      go(`/apps/${arg || selectedId()}`);
-      return;
-    }
     if (cmd === "deploy" && arg) {
       const [id, image, port, containerPort, volume] = rest;
       if (!id || !image) return "usage: deploy id image [host-port] [container-port] [volume]";
@@ -231,6 +317,30 @@
       } catch (err) {
         return err instanceof Error ? err.message : "Deploy failed.";
       }
+    }
+    if (routes[cmd]) {
+      go(routes[cmd]);
+      return;
+    }
+    if (services.some((item) => item.id === cmd)) {
+      go(`/apps/${cmd}`);
+      return;
+    }
+    if (cmd === "launch") return launch(arg || selectedId());
+    if (cmd === "install" && arg) {
+      try {
+        const created = await api.install(arg);
+        await load();
+        go(`/apps/${created.id}`);
+        return `installed ${created.id}`;
+      } catch (err) {
+        return err instanceof Error ? err.message : "Install failed.";
+      }
+    }
+    if (cmd === "start" || cmd === "stop" || cmd === "restart") return act(cmd, arg || selectedId());
+    if (cmd === "logs") {
+      go(`/apps/${arg || selectedId()}`);
+      return;
     }
     if (cmd === "remove" || cmd === "rm") {
       const id = arg || selectedId();
@@ -279,9 +389,7 @@
     if (!id || !services.some((item) => item.id === id)) return false;
     event.preventDefault();
     if (event.key === "o") {
-      const item = services.find((row) => row.id === id);
-      if (item?.path) go(item.path);
-      else go(`/apps/${id}`);
+      void launch(id);
       return true;
     }
     const action = event.key === "s" ? "start" : event.key === "x" ? "stop" : "restart";
@@ -340,7 +448,7 @@
   });
 </script>
 
-<Shell brand="lesscloud" {path} {tags} status={barStatus} {commands} {go} {run} keys={panelKeys}>
+<Shell brand={hostApp ? (hostApp === "website-builder" ? "Northline" : hostApp) : "lesscloud"} path={hostApp ? appPath : path} tags={shellTags} status={hostApp ? "app" : barStatus} {commands} {go} {run} keys={panelKeys}>
   {#if license && !license.allowed}
     <h1 class="mt-4 text-xl font-semibold">License</h1>
     <p class="text-sm text-muted-foreground">{license.detail}</p>
@@ -350,14 +458,14 @@
   {:else if missing}
     <h1 class="mt-4 text-xl font-semibold">Not found</h1>
     <p class="text-muted-foreground">That page is not on this instance.</p>
-  {:else if path.startsWith("/lessorg")}
-    <Lessorg {path} {go} />
-  {:else if path.startsWith("/website-builder")}
-    <Northline {path} {go} />
-  {:else if path.startsWith("/trainer")}
+  {:else if hostApp === "lessorg"}
+    <Lessorg path={appPath} {go} />
+  {:else if hostApp === "website-builder"}
+    <Northline path={appPath} {go} />
+  {:else if hostApp === "trainer"}
     <Trainer />
-  {:else if path.startsWith("/grid-synth")}
-    <GridSynth {path} {go} />
+  {:else if hostApp === "grid-synth"}
+    <GridSynth path={appPath} {go} />
   {:else if path === "/" && overview}
     <h1 class="mt-2 mb-1 text-xl font-semibold">Instance</h1>
     <p class="mb-4 text-sm text-muted-foreground">{engine?.detail}</p>
@@ -396,7 +504,7 @@
     <p class="mb-3 text-sm text-muted-foreground">{service.state} · {service.detail} · {service.engine} · {service.container}</p>
     {#if notice}<p class="mb-3 text-sm">{notice}</p>{/if}
     <div class="mb-4 flex flex-wrap gap-3 text-sm">
-      {#if service.path}<button class="underline" data-nav type="button" onclick={() => go(service!.path)}>Open</button>{/if}
+      <button class="underline" data-nav type="button" onclick={() => void launch(service!.id)}>Open</button>
       <button class="underline" data-nav type="button" onclick={() => void act("start", service!.id)}>Start</button>
       <button class="underline" data-nav type="button" onclick={() => void act("stop", service!.id)}>Stop</button>
       <button class="underline" data-nav type="button" onclick={() => void act("restart", service!.id)}>Restart</button>
