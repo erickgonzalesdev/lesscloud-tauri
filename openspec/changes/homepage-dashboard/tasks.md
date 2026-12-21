@@ -19,7 +19,7 @@
 
 - [x] 3.1 Run `npm test` and verify the existing tests pass
 - [x] 3.2 On the local panel, open `/` and confirm the dashboard, the percent bars, and a machine-link rate, then press `:` and confirm the command bar opens at the bottom
-- [ ] 3.3 On the current Railway panel, open `/` and confirm the dashboard shows that deploy's host readings, service states, percent bars, and machine-link rates
+- [x] 3.3 On the current Railway panel, open `/` and confirm the dashboard shows that deploy's host readings, service states, percent bars, and machine-link rates
 - [x] 3.4 Run `openspec validate homepage-dashboard --strict` and confirm the change validates
 
 ## Workflow follow-up
