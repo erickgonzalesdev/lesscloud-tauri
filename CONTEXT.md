@@ -13,7 +13,7 @@ The panel is a simple, suckless, dwm/vim-like full Cloud OS:
 - Launcher / homepage for every app and service
 - TrueNAS-style system management (storage, networking, identity, monitoring, backups)
 - Coolify / Railway-style deploy surface for the suite apps
-- Path-as-address navigation; header is the only menu
+- Path-as-address navigation; the homepage is the command launcher, and the top bar reports status
 
 ## Stack
 

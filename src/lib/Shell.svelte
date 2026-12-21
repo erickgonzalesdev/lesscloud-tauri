@@ -20,6 +20,7 @@
     path,
     tags,
     status,
+    home = false,
     commands,
     go,
     run,
@@ -30,6 +31,7 @@
     path: string;
     tags: { key: string; name: string; href: string }[];
     status: string;
+    home?: boolean;
     commands: Command[];
     go: (href: string) => void;
     run: (line: string) => string | void | Promise<string | void>;
@@ -52,14 +54,29 @@
   let valueChosen = $state(false);
   let history: string[] = [];
 
-  const matches = $derived(matchCommand(commands, query));
+  const matches = $derived(matchCommand(commands, query, home ? 0 : 12));
+  const launcherOpen = $derived(home || mode === "command");
+  let wasHome = false;
 
   $effect(() => {
     const index = completion;
-    if (mode !== "command" || !matches.length) return;
+    if (!launcherOpen || !matches.length) return;
     queueMicrotask(() => {
       document.querySelectorAll(".completions li")[index]?.scrollIntoView({ block: "nearest" });
     });
+  });
+
+  $effect(() => {
+    if (home) {
+      wasHome = true;
+      if (mode !== "command") setMode("command");
+      else queueMicrotask(() => document.getElementById("vim-cmd")?.focus());
+      return;
+    }
+    if (wasHome) {
+      wasHome = false;
+      if (mode === "command") setMode("normal");
+    }
   });
 
   function setMode(next: Mode) {
@@ -112,7 +129,6 @@
 
   function commandToRun() {
     const typed = query.trim().replace(/^:/, "");
-    if (!typed) return "";
     const prefix = prefixCommand(commands, query);
     if (prefix) {
       const hit = matches[completion];
@@ -120,10 +136,27 @@
       if (hit && (typedValue || valueChosen)) return `${prefix.name} ${hit.name}`;
       return typed;
     }
+    if (!typed && !home) return "";
     const hit = matches[completion];
     if (!hit) return typed;
     const rest = typed.split(/\s+/).slice(1).join(" ");
     return rest ? `${hit.name} ${rest}` : hit.name;
+  }
+
+  function clearLauncher() {
+    line = "";
+    query = "";
+    completion = 0;
+    valueChosen = false;
+    queueMicrotask(() => document.getElementById("vim-cmd")?.focus());
+  }
+
+  function closeCommand() {
+    if (home) {
+      clearLauncher();
+      return;
+    }
+    setMode("normal");
   }
 
   function execute(raw: string) {
@@ -144,12 +177,22 @@
 
   function onKey(event: KeyboardEvent) {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
-    if (mode === "command") return;
     if (help && (event.key === "Escape" || event.key === "?" || event.key === "q")) {
       help = false;
       event.preventDefault();
       return;
     }
+    if (event.key === "Escape" && (mode === "command" || home)) {
+      event.preventDefault();
+      closeCommand();
+      return;
+    }
+    if (home && event.key === ":") {
+      event.preventDefault();
+      document.getElementById("vim-cmd")?.focus();
+      return;
+    }
+    if (mode === "command" || home) return;
     if (mode === "hint") {
       event.preventDefault();
       if (event.key === "Escape") setMode("normal");
@@ -250,7 +293,11 @@
   function onCmd(event: KeyboardEvent) {
     if (event.key === "Escape") {
       event.preventDefault();
-      setMode("normal");
+      closeCommand();
+      return;
+    }
+    if (home && event.key === ":") {
+      event.preventDefault();
       return;
     }
     if (event.key === "Tab") {
@@ -279,18 +326,23 @@
     if (event.key === "Enter") {
       event.preventDefault();
       const value = commandToRun();
-      setMode("normal");
+      if (home) clearLauncher();
+      else setMode("normal");
       execute(value);
     }
   }
 
   function onFocus(event: FocusEvent) {
-    if (mode === "command" || mode === "hint") return;
+    if (mode === "command" || mode === "hint" || home) return;
     if (typingTarget(event.target)) setMode("insert");
   }
 
   function onBlur() {
     queueMicrotask(() => {
+      if (home && !help) {
+        document.getElementById("vim-cmd")?.focus();
+        return;
+      }
       if (mode === "insert" && !typingTarget(document.activeElement) && !document.body.dataset.appMode) {
         setMode("normal");
       }
@@ -325,27 +377,44 @@
   <header class="dwmbar" aria-label="Status">
     <span class="mode">{(appMode || mode).toUpperCase()}</span>
     <a class="brand" href="/" data-nav onclick={(event) => { event.preventDefault(); go("/"); }}>{brand}</a>
-    {#each tags as tag}
-      <a
-        class="tag"
-        class:here={path === tag.href || (tag.href !== "/" && path.startsWith(tag.href))}
-        href={tag.href}
-        data-nav
-        onclick={(event) => { event.preventDefault(); go(tag.href); }}
-      >{tag.key} {tag.name}</a>
-    {/each}
+    {#if tags.length}
+      {#each tags as tag}
+        <a
+          class="tag"
+          class:here={path === tag.href || (tag.href !== "/" && path.startsWith(tag.href))}
+          href={tag.href}
+          data-nav
+          onclick={(event) => { event.preventDefault(); go(tag.href); }}
+        >{tag.key} {tag.name}</a>
+      {/each}
+    {/if}
     <span class="grow"></span>
     <span class="msg" role="status">{message}</span>
     <span class="stat">{status}</span>
     <span class="stat">{clock}</span>
-    <button class="help" type="button" data-nav onclick={() => (help = true)}>?</button>
   </header>
 
   <main id="content" class="work">
-    {@render children()}
+    {#if home}
+      <div class="launcher">
+        <label class="line">
+          <span>:</span>
+          <input id="vim-cmd" bind:value={line} onkeydown={onCmd} oninput={() => { query = line; completion = 0; valueChosen = false; }} autocomplete="off" spellcheck="false" aria-label="Command" />
+        </label>
+        {#if matches.length}
+          <ul class="completions" role="listbox">
+            {#each matches as item, index}
+              <li class:active={index === completion}><span>{item.name}</span><span class="muted">{item.desc}</span></li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    {:else}
+      {@render children()}
+    {/if}
   </main>
 
-  {#if mode === "command"}
+  {#if mode === "command" && !home}
     <div class="cmdline">
       {#if matches.length}
         <ul class="completions" role="listbox">
@@ -362,7 +431,7 @@
   {/if}
 
   <footer class="statusline">
-    <span>: command · f hint · j/k move · h back · ? help</span>
+    <span>{home ? "type to filter · Enter runs · Esc clears" : ": command · f hint · j/k move · h back · ? help"}</span>
     <span class="mono">{path}</span>
   </footer>
 
@@ -382,8 +451,9 @@
         <p class="help-head">keys <span>Esc</span></p>
         <p><kbd>Esc</kbd> normal · <kbd>i</kbd> insert · <kbd>:</kbd> command · <kbd>f</kbd> hint</p>
         <p><kbd>j</kbd><kbd>k</kbd> move · <kbd>Enter</kbd> open · <kbd>h</kbd> back · <kbd>g</kbd><kbd>g</kbd> top · <kbd>G</kbd> end</p>
-        <p><kbd>1</kbd>–<kbd>9</kbd> tags · <kbd>/</kbd> filter · <kbd>?</kbd> this list</p>
-        <p>Type <kbd>:</kbd> and a command. Tab completes. Up and Down move the command list. Apps keep their own keys.</p>
+        <p><kbd>/</kbd> filter · <kbd>?</kbd> this list</p>
+        <p>The homepage is the command launcher. Type to filter. Enter runs the highlighted command. Escape clears it.</p>
+        <p>On other pages, type <kbd>:</kbd> and a command. Tab completes. Up and Down move the command list. Escape closes the command bar. Apps keep their own keys.</p>
       </div>
     </div>
   {/if}

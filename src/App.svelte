@@ -22,15 +22,6 @@
 
   type Theme = "light" | "dark" | "system";
 
-  const tags = [
-    { key: "1", name: "instance", href: "/" },
-    { key: "2", name: "apps", href: "/apps" },
-    { key: "3", name: "deploy", href: "/deploy" },
-    { key: "4", name: "storage", href: "/storage" },
-    { key: "5", name: "network", href: "/network" },
-    { key: "6", name: "containers", href: "/containers" },
-  ];
-
   let path = $state(location.pathname);
   let theme = $state<Theme>("system");
   let license = $state<License | null>(null);
@@ -78,7 +69,7 @@
     return "";
   });
   const shellTags = $derived.by(() => {
-    if (!hostApp) return tags;
+    if (!hostApp) return [];
     const href = (path: string) => (launchId ? launchHref(launchId, path) : path);
     if (hostApp === "grid-synth") {
       return [
@@ -465,7 +456,7 @@
   });
 </script>
 
-<Shell brand={hostApp ? (hostApp === "website-builder" ? "Northline" : hostApp) : "lesscloud"} path={hostApp ? appPath : path} tags={shellTags} status={hostApp ? "app" : barStatus} {commands} {go} {run} keys={panelKeys}>
+<Shell brand={hostApp ? (hostApp === "website-builder" ? "Northline" : hostApp) : "lesscloud"} path={hostApp ? appPath : path} tags={shellTags} status={hostApp ? "app" : barStatus} home={!hostApp && path === "/" && Boolean(overview) && !error && !missing && !(license && !license.allowed)} {commands} {go} {run} keys={panelKeys}>
   {#if license && !license.allowed}
     <h1 class="mt-4 text-xl font-semibold">License</h1>
     <p class="text-sm text-muted-foreground">{license.detail}</p>
@@ -484,30 +475,7 @@
   {:else if hostApp === "grid-synth"}
     <GridSynth path={appPath} {go} />
   {:else if path === "/" && overview}
-    <h1 class="mt-2 mb-1 text-xl font-semibold">Instance</h1>
-    <p class="mb-4 text-sm text-muted-foreground">{engine?.detail}</p>
-    <button class="nav-row" data-nav data-id="apps" type="button" onclick={() => go("/apps")}>
-      <span>Apps</span><span class="text-muted-foreground">{overview.running} of {overview.known} running</span>
-    </button>
-    <button class="nav-row" data-nav type="button" onclick={() => go("/deploy")}>
-      <span>Deploy</span><span class="text-muted-foreground">image, port, volume, command</span>
-    </button>
-    <button class="nav-row" data-nav type="button" onclick={() => go("/storage")}>
-      <span>Storage</span><span class="text-muted-foreground">{overview.mounts} mounts{overview.host.disk ? ` · ${overview.host.disk_mount} ${overview.host.disk_pct}%` : ""}</span>
-    </button>
-    <button class="nav-row" data-nav type="button" onclick={() => go("/network")}>
-      <span>Network</span><span class="text-muted-foreground">{overview.interfaces} interfaces</span>
-    </button>
-    <button class="nav-row" data-nav type="button" onclick={() => go("/containers")}>
-      <span>Containers</span><span class="text-muted-foreground">{engine?.kind || "host"}</span>
-    </button>
-    <h2 class="mt-6 mb-2 text-sm font-semibold">Services</h2>
-    {#each services as item}
-      <button class="nav-row" data-nav data-id={item.id} type="button" onclick={() => go(`/apps/${item.id}`)}>
-        <span>{item.name}</span>
-        <span class="text-muted-foreground">{item.state} · {item.detail}</span>
-      </button>
-    {/each}
+    <span hidden>Homepage launcher</span>
   {:else if path === "/apps"}
     <h1 class="mt-2 mb-3 text-xl font-semibold">Apps</h1>
     {#each services as item}

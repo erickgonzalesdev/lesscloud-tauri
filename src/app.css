@@ -134,9 +134,11 @@
   background: var(--background);
   z-index: 5;
 }
-.cmdline .line { display: flex; gap: 0.4rem; padding: 0.35rem 0.75rem; font-family: var(--font-mono); }
-.cmdline input { flex: 1; border: 0; background: transparent; color: inherit; outline: none; font: inherit; }
+.launcher { border: 1px solid var(--border); margin-top: 0.5rem; }
+.launcher .line, .cmdline .line { display: flex; gap: 0.4rem; padding: 0.35rem 0.75rem; font-family: var(--font-mono); }
+.launcher input, .cmdline input { flex: 1; border: 0; background: transparent; color: inherit; outline: none; font: inherit; }
 .completions { list-style: none; margin: 0; padding: 0.25rem 0; max-height: 12rem; overflow: auto; border-bottom: 1px solid var(--border); }
+.launcher .completions { max-height: calc(100vh - 9rem); border-bottom: 0; border-top: 1px solid var(--border); }
 .completions li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.15rem 0.75rem; font-size: 0.8125rem; }
 .completions li.active { background: var(--muted); }
 .hint-layer { position: fixed; inset: 0; pointer-events: none; z-index: 8; }

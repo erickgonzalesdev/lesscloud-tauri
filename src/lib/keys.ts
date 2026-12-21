@@ -116,7 +116,7 @@ export function prefixCommand(commands: Command[], query: string): Command | und
   );
 }
 
-export function matchCommand(commands: Command[], query: string): Command[] {
+export function matchCommand(commands: Command[], query: string, limit = 12): Command[] {
   const prefix = prefixCommand(commands, query);
   if (prefix?.values) {
     const typed = (argumentText(query) ?? "").trim().toLowerCase();
@@ -126,8 +126,8 @@ export function matchCommand(commands: Command[], query: string): Command[] {
     return values.map((value) => ({ name: value.name, desc: value.desc }));
   }
   const head = commandHead(query);
-  if (!head) return commands.slice(0, 12);
-  return commands
-    .filter((command) => command.name.startsWith(head) || command.aliases?.some((alias) => alias.startsWith(head)))
-    .slice(0, 12);
+  const matched = !head
+    ? commands
+    : commands.filter((command) => command.name.startsWith(head) || command.aliases?.some((alias) => alias.startsWith(head)));
+  return limit > 0 ? matched.slice(0, limit) : matched;
 }
