@@ -1,5 +1,7 @@
 # lesscloud-tauri
 
+This repository has moved. New work belongs in [suite](https://github.com/erickgonzalesdev/suite), under `panel/`. This repository stays in place.
+
 **Cloud OS** — Rust + Tauri 2 + Svelte 5 rewrite of the cohesive minimal web/cloud suite and management panel. The interface is plain shadcn-svelte from [tauri2-svelte5-shadcn](https://github.com/alysonhower/tauri2-svelte5-shadcn), preset `buFzo9A`, in Geist type and Geist colors. Radius stays square.
 
 The panel is the system shell. The web surface is primary. The native window is optional.
